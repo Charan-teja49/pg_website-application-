@@ -29,12 +29,12 @@ const MEAL_ORDER: Record<MealType, number> = {
   Dinner: 3,
 };
 
-/** Pass `null` for cross-building list. */
+/** Pass `null` or omit argument for PG-wide food menu. Pass numeric ID for building filter. */
 export async function fetchFoodMenu(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<FoodMenuRowEnriched[]> {
   let q = supabase.from('food_menu').select('*, buildings(short_name)');
-  if (buildingId !== null) q = q.eq('building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchFoodMenu');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

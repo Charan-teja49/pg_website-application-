@@ -68,15 +68,15 @@ function isTableMissing(e: unknown): boolean {
   return false;
 }
 
-/** Admin: every visitor record in a building (or all buildings if null). */
+/** Admin: every visitor record in a building (or all buildings / PG-wide if null or omitted). */
 export async function fetchVisitorsForBuilding(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<VisitorRowEnriched[]> {
   let q = supabase
     .from('visitors')
     .select('*, students(name), buildings(short_name)')
     .order('created_at', { ascending: false });
-  if (buildingId !== null) q = q.eq('building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('building_id', buildingId);
   const { data, error } = await q;
   if (error) {
     if (isTableMissing(error)) throw new VisitorsTableMissingError();

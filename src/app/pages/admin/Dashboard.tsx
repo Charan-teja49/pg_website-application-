@@ -12,16 +12,15 @@ import {
 import { useBuilding } from '../../lib/BuildingContext';
 import {
   getBuildingAnalytics,
-  getPerBuildingAnalytics,
   type BuildingAnalytics,
-  type PerBuildingAnalytics,
 } from '../../data/analytics';
+import { fetchPgConfig, type PGConfigRow } from '../../data/pgConfig';
 import ActivityFeed from '../../components/ActivityFeed';
 
 export default function AdminDashboard() {
-  const { current, isAllBuildings, loading: buildingLoading } = useBuilding();
+  const { loading: buildingLoading } = useBuilding();
   const [analytics, setAnalytics] = useState<BuildingAnalytics | null>(null);
-  const [perBuilding, setPerBuilding] = useState<PerBuildingAnalytics[] | null>(null);
+  const [pgConfig, setPgConfig] = useState<PGConfigRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,16 +30,14 @@ export default function AdminDashboard() {
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
     Promise.all([
-      getBuildingAnalytics(buildingId),
-      isAllBuildings ? getPerBuildingAnalytics() : Promise.resolve(null),
+      getBuildingAnalytics(null),
+      fetchPgConfig().catch(() => null),
     ])
-      .then(([a, perB]) => {
+      .then(([a, cfg]) => {
         if (cancelled) return;
         setAnalytics(a);
-        setPerBuilding(perB);
+        if (cfg) setPgConfig(cfg);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -53,7 +50,7 @@ export default function AdminDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, [buildingLoading]);
 
   if (buildingLoading || (loading && !analytics)) {
     return <div className="text-gray-600">Loading…</div>;
@@ -77,15 +74,13 @@ export default function AdminDashboard() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-8">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            {pgConfig?.name || 'PG'} Property Overview
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 break-words">
             Dashboard Overview
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            {isAllBuildings
-              ? 'Aggregate metrics across every building.'
-              : `Metrics for ${current?.name ?? 'this building'}.`}
+            Aggregate metrics across the entire PG property.
           </p>
         </div>
       </div>
@@ -144,68 +139,13 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {isAllBuildings && perBuilding && perBuilding.length > 0 && (
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
-          <div className="flex items-baseline justify-between mb-4">
-            <h2 className="text-lg font-bold text-gray-800">Per-building snapshot</h2>
-            <span className="text-xs text-gray-500">
-              {perBuilding.length} buildings
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-gray-500 border-b border-gray-200">
-                  <th className="py-2 pr-4 font-medium">Building</th>
-                  <th className="py-2 pr-4 font-medium">Students</th>
-                  <th className="py-2 pr-4 font-medium">Occupancy</th>
-                  <th className="py-2 pr-4 font-medium">Revenue</th>
-                  <th className="py-2 pr-4 font-medium">Pending</th>
-                  <th className="py-2 font-medium">Profit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {perBuilding.map((b) => {
-                  const pct = b.totalBeds
-                    ? Math.round((b.occupiedBeds / b.totalBeds) * 100)
-                    : 0;
-                  return (
-                    <tr key={b.code} className="border-b border-gray-100 last:border-0">
-                      <td className="py-3 pr-4 font-medium text-gray-800">
-                        {b.short_name}
-                      </td>
-                      <td className="py-3 pr-4 text-gray-700">{b.totalStudents}</td>
-                      <td className="py-3 pr-4 text-gray-700">
-                        {b.occupiedBeds}/{b.totalBeds}{' '}
-                        <span className="text-gray-400">({pct}%)</span>
-                      </td>
-                      <td className="py-3 pr-4 text-emerald-700">
-                        ₹{b.totalRevenue.toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-3 pr-4 text-red-700">
-                        ₹{b.pendingFeesAmount.toLocaleString('en-IN')}
-                      </td>
-                      <td
-                        className={`py-3 ${
-                          b.profit >= 0 ? 'text-emerald-700' : 'text-red-700'
-                        }`}
-                      >
-                        ₹{b.profit.toLocaleString('en-IN')}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
           <ActivityFeed
-            buildingId={isAllBuildings ? null : current?.id ?? null}
-            showBuildingTag={isAllBuildings}
+            buildingId={null}
+            showBuildingTag={true}
             limit={10}
           />
         </div>

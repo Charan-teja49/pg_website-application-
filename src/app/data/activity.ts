@@ -15,7 +15,7 @@ export interface ActivityItem {
  * Pass `buildingId` to scope to one building, `null` for cross-building.
  */
 export async function fetchRecentActivity(
-  buildingId: number | null,
+  buildingId?: number | null,
   limit = 8,
 ): Promise<ActivityItem[]> {
   const out: ActivityItem[] = [];
@@ -29,7 +29,7 @@ export async function fetchRecentActivity(
       )
       .order('created_at', { ascending: false })
       .limit(limit);
-    if (buildingId !== null) q = q.eq('students.building_id', buildingId);
+    if (typeof buildingId === 'number') q = q.eq('students.building_id', buildingId);
     const { data, error } = await q;
     if (error) throw pgError(error, 'activity.payments');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,7 +53,7 @@ export async function fetchRecentActivity(
       )
       .order('created_at', { ascending: false })
       .limit(limit);
-    if (buildingId !== null) q = q.eq('students.building_id', buildingId);
+    if (typeof buildingId === 'number') q = q.eq('students.building_id', buildingId);
     const { data, error } = await q;
     if (error) throw pgError(error, 'activity.complaints');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -79,7 +79,7 @@ export async function fetchRecentActivity(
       )
       .order('created_at', { ascending: false })
       .limit(limit);
-    if (buildingId !== null) q = q.eq('students.building_id', buildingId);
+    if (typeof buildingId === 'number') q = q.eq('students.building_id', buildingId);
     const { data, error } = await q;
     if (error) throw pgError(error, 'activity.roomRequests');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -105,7 +105,7 @@ export async function fetchRecentActivity(
       )
       .order('created_at', { ascending: false })
       .limit(limit);
-    if (buildingId !== null) q = q.eq('building_id', buildingId);
+    if (typeof buildingId === 'number') q = q.eq('building_id', buildingId);
     const { data, error } = await q;
     if (error) throw pgError(error, 'activity.students');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

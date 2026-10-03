@@ -16,6 +16,9 @@ export interface StudentRow {
   aadhaar_number: string | null;
   aadhaar_image_url: string | null;
   notes: string | null;
+  is_veg?: boolean | null;
+  sleep_schedule?: 'Early' | 'Late' | 'Flexible' | null;
+  study_habit?: 'Quiet' | 'Group' | 'Flexible' | null;
   status: StudentStatus;
   created_at: string;
   updated_at: string;
@@ -37,9 +40,9 @@ export type StudentInput = Omit<
   'id' | 'auth_user_id' | 'created_at' | 'updated_at'
 >;
 
-/** Pass `null` for cross-building list. */
+/** Pass `null` or omit argument for PG-wide student list. Pass numeric ID for building filter. */
 export async function fetchStudents(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<StudentRowWithBuilding[]> {
   // beds<->students have two FKs (students.bed_id->beds.id and
   // beds.student_id->students.id). Disambiguate the embed by FK name —
@@ -50,7 +53,7 @@ export async function fetchStudents(
       '*, buildings(short_name), beds!students_bed_id_fkey(label, units(label, type)), fee_structures(payment_status, total_paid, total_payable, balance_amount)',
     )
     .order('id', { ascending: false });
-  if (buildingId !== null) q = q.eq('building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchStudents');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

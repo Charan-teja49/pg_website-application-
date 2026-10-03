@@ -27,9 +27,9 @@ export async function fetchBedsForUnit(unitId: number): Promise<BedRow[]> {
   return (data ?? []) as BedRow[];
 }
 
-/** Pass `null` to fetch every bed across every building. */
+/** Pass `null` or `undefined` to fetch every bed across every building. */
 export async function fetchBedsForBuilding(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<BedRowEnriched[]> {
   // beds.student_id -> students.id, name = fk_beds_student
   let q = supabase
@@ -38,7 +38,7 @@ export async function fetchBedsForBuilding(
       '*, units!inner(building_id, label, type, buildings(short_name)), students!fk_beds_student(name)',
     )
     .order('id');
-  if (buildingId !== null) q = q.eq('units.building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('units.building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchBedsForBuilding');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -52,18 +52,19 @@ export async function fetchBedsForBuilding(
   }));
 }
 
-/** Only beds that are currently unassigned, for a building. */
+/** Only beds that are currently unassigned, for a building (or PG-wide if null/undefined). */
 export async function fetchAvailableBedsForBuilding(
-  buildingId: number,
+  buildingId?: number | null,
 ): Promise<BedRowEnriched[]> {
-  const { data, error } = await supabase
+  let q = supabase
     .from('beds')
     .select(
       '*, units!inner(building_id, label, type, buildings(short_name)), students!fk_beds_student(name)',
     )
-    .eq('units.building_id', buildingId)
     .eq('is_occupied', false)
     .order('id');
+  if (typeof buildingId === 'number') q = q.eq('units.building_id', buildingId);
+  const { data, error } = await q;
   if (error) throw pgError(error, 'fetchAvailableBedsForBuilding');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return ((data ?? []) as any[]).map((b) => ({

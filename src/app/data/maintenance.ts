@@ -14,15 +14,15 @@ export interface MaintenanceRowEnriched extends MaintenanceRow {
   building_short_name: string | null;
 }
 
-/** Pass `null` for cross-building list. */
+/** Pass `null` or omit argument for PG-wide maintenance expense list. Pass numeric ID for building filter. */
 export async function fetchMaintenance(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<MaintenanceRowEnriched[]> {
   let q = supabase
     .from('maintenance')
     .select('*, buildings(short_name)')
     .order('performed_on', { ascending: false });
-  if (buildingId !== null) q = q.eq('building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchMaintenance');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

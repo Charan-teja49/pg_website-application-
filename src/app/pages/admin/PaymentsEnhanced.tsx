@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { IndianRupee, Filter, Plus, Search, Printer, X } from 'lucide-react';
 import { toast } from 'sonner';
-import BuildingTag from '../../components/BuildingTag';
+
 import PaymentReceipt from '../../components/PaymentReceipt';
 import { useBuilding } from '../../lib/BuildingContext';
 import {
@@ -60,7 +60,7 @@ const feeStatusPill = (status: FeePaymentStatus | null): string => {
 };
 
 export default function PaymentsEnhanced() {
-  const { current, isAllBuildings, loading: buildingLoading } = useBuilding();
+  const { loading: buildingLoading } = useBuilding();
   const [payments, setPayments] = useState<PaymentRowEnriched[]>([]);
   const [students, setStudents] = useState<StudentRowWithBuilding[]>([]);
   const [loading, setLoading] = useState(true);
@@ -107,18 +107,14 @@ export default function PaymentsEnhanced() {
         toast.error('Could not load student for receipt');
         return;
       }
-      // Try to find an enriched row for building/bed labels.
+      // Try to find an enriched row for bed/unit labels.
       const enriched = students.find((s) => s.id === p.student_id) ?? null;
-      const buildingName =
-        enriched?.building_short_name ??
-        ('building_short_name' in p ? p.building_short_name : null) ??
-        '—';
       setReceipt({
         payment_id: p.id,
         student_name: student.name,
         student_college_id: student.college_id,
         student_mobile: student.mobile,
-        building_name: buildingName ?? '—',
+        building_name: 'PG',
         bed_label: enriched?.bed_label ?? null,
         unit_label: enriched?.unit_label ?? null,
         amount: Number(p.amount),
@@ -144,11 +140,9 @@ export default function PaymentsEnhanced() {
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
     Promise.all([
-      fetchPaymentsForBuilding(buildingId),
-      fetchStudents(buildingId),
+      fetchPaymentsForBuilding(null),
+      fetchStudents(null),
     ])
       .then(([p, s]) => {
         if (cancelled) return;
@@ -165,7 +159,7 @@ export default function PaymentsEnhanced() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, [buildingLoading]);
 
   // When student in form changes, fetch their fee structure for context
   useEffect(() => {
@@ -187,8 +181,7 @@ export default function PaymentsEnhanced() {
   }, [paymentForm.student_id]);
 
   const reload = async () => {
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-    const p = await fetchPaymentsForBuilding(buildingId);
+    const p = await fetchPaymentsForBuilding(null);
     setPayments(p);
   };
 
@@ -307,7 +300,7 @@ export default function PaymentsEnhanced() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-3xl font-bold text-gray-800">Payment Management</h1>
         </div>
@@ -432,7 +425,6 @@ export default function PaymentsEnhanced() {
                       const subParts = [
                         s.college_id,
                         s.branch,
-                        isAllBuildings ? s.building_short_name : null,
                         s.bed_label,
                       ].filter(Boolean);
                       return (
@@ -777,9 +769,6 @@ export default function PaymentsEnhanced() {
                     <td className="py-3 px-4 text-sm text-gray-700">
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{p.student_name}</span>
-                        {isAllBuildings && (
-                          <BuildingTag shortName={p.building_short_name} />
-                        )}
                       </div>
                     </td>
                     <td className="py-3 px-4 text-sm text-gray-700 font-medium">

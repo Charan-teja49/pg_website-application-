@@ -19,7 +19,7 @@ export interface RoomChangeRequestRowEnriched extends RoomChangeRequestRow {
 
 /** Pass `null` for cross-building list. */
 export async function fetchRoomChangeRequestsForBuilding(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<RoomChangeRequestRowEnriched[]> {
   let q = supabase
     .from('room_change_requests')
@@ -27,7 +27,7 @@ export async function fetchRoomChangeRequestsForBuilding(
       '*, students!inner(name, building_id, buildings(short_name))',
     )
     .order('created_at', { ascending: false });
-  if (buildingId !== null) q = q.eq('students.building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('students.building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchRoomChangeRequestsForBuilding');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

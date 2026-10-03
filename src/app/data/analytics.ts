@@ -22,33 +22,36 @@ export interface PerBuildingAnalytics extends BuildingAnalytics {
   code: string;
 }
 
-/** Pass `null` to aggregate across every building. */
+/** Pass `null` or omit argument to aggregate across the entire PG property. Pass numeric ID for building filter. */
 export async function getBuildingAnalytics(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<BuildingAnalytics> {
+  const isPgWide = buildingId === null || buildingId === undefined;
+  const targetId = isPgWide ? null : buildingId;
+
   const [studentsRes, bedsRes, unitsRes, feesRes, maintRes] = await Promise.all([
-    buildingId === null
+    isPgWide
       ? supabase.from('students').select('id', { count: 'exact', head: true })
       : supabase
           .from('students')
           .select('id', { count: 'exact', head: true })
-          .eq('building_id', buildingId),
+          .eq('building_id', targetId!),
 
-    buildingId === null
+    isPgWide
       ? supabase.from('beds').select('id, is_occupied')
       : supabase
           .from('beds')
           .select('id, is_occupied, units!inner(building_id)')
-          .eq('units.building_id', buildingId),
+          .eq('units.building_id', targetId!),
 
-    buildingId === null
+    isPgWide
       ? supabase.from('units').select('id', { count: 'exact', head: true })
       : supabase
           .from('units')
           .select('id', { count: 'exact', head: true })
-          .eq('building_id', buildingId),
+          .eq('building_id', targetId!),
 
-    buildingId === null
+    isPgWide
       ? supabase
           .from('fee_structures')
           .select('total_paid, balance_amount, payment_status')
@@ -57,11 +60,11 @@ export async function getBuildingAnalytics(
           .select(
             'total_paid, balance_amount, payment_status, students!inner(building_id)',
           )
-          .eq('students.building_id', buildingId),
+          .eq('students.building_id', targetId!),
 
-    buildingId === null
+    isPgWide
       ? supabase.from('maintenance').select('cost')
-      : supabase.from('maintenance').select('cost').eq('building_id', buildingId),
+      : supabase.from('maintenance').select('cost').eq('building_id', targetId!),
   ]);
 
   if (studentsRes.error) throw pgError(studentsRes.error, 'analytics.students');
@@ -104,7 +107,7 @@ export async function getBuildingAnalytics(
   const profit = totalRevenue - totalExpenses;
 
   return {
-    buildingId,
+    buildingId: targetId,
     totalStudents,
     totalUnits,
     totalBeds,

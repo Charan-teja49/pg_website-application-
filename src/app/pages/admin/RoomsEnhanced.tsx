@@ -21,7 +21,7 @@ import {
 } from '../../data/students';
 
 export default function RoomsEnhanced() {
-  const { current, isAllBuildings, loading: buildingLoading } = useBuilding();
+  const { loading: buildingLoading } = useBuilding();
   const [units, setUnits] = useState<UnitRowWithBuilding[]>([]);
   const [students, setStudents] = useState<StudentRowWithBuilding[]>([]);
   const [bedsByUnit, setBedsByUnit] = useState<Record<number, BedRow[]>>({});
@@ -45,9 +45,7 @@ export default function RoomsEnhanced() {
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
-    Promise.all([fetchLeafUnits(buildingId), fetchStudents(buildingId)])
+    Promise.all([fetchLeafUnits(null), fetchStudents(null)])
       .then(([u, s]) => {
         if (cancelled) return;
         setUnits(u);
@@ -65,13 +63,12 @@ export default function RoomsEnhanced() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, [buildingLoading]);
 
   const reload = async () => {
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
     const [u, s] = await Promise.all([
-      fetchLeafUnits(buildingId),
-      fetchStudents(buildingId),
+      fetchLeafUnits(null),
+      fetchStudents(null),
     ]);
     setUnits(u);
     setStudents(s);
@@ -226,9 +223,9 @@ export default function RoomsEnhanced() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
-          <h1 className="text-3xl font-bold text-gray-800">Room Management</h1>
+          <h1 className="text-3xl font-bold text-gray-800">Accommodation Management</h1>
         </div>
       </div>
 
@@ -276,7 +273,7 @@ export default function RoomsEnhanced() {
         {filteredUnits.length === 0 ? (
           <div className="text-center py-8 text-gray-500 text-sm">
             {units.length === 0
-              ? 'No leaf units found for this building.'
+              ? 'No units found.'
               : 'No units match your search.'}
           </div>
         ) : (
@@ -298,9 +295,7 @@ export default function RoomsEnhanced() {
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-bold text-gray-800">{u.label}</p>
-                          {isAllBuildings && (
-                            <BuildingTag shortName={u.building_short_name} />
-                          )}
+                          <BuildingTag shortName={u.building_short_name} />
                           <span className="text-xs uppercase tracking-wide text-gray-500">
                             {u.type}
                           </span>

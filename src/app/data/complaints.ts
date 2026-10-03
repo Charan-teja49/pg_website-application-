@@ -25,15 +25,15 @@ export interface ComplaintRowEnriched extends ComplaintRow {
   building_short_name: string | null;
 }
 
-/** Pass `null` for cross-building list. */
+/** Pass `null` or omit argument for PG-wide complaint list. Pass numeric ID for building filter. */
 export async function fetchComplaintsForBuilding(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<ComplaintRowEnriched[]> {
   let q = supabase
     .from('complaints')
     .select('*, students!inner(name, building_id, buildings(short_name))')
     .order('created_at', { ascending: false });
-  if (buildingId !== null) q = q.eq('building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchComplaintsForBuilding');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -20,8 +20,8 @@ import {
 import { useEffect, useState, type ComponentType } from 'react';
 import { getCurrentUser, getSession, logout, type AppUser } from '../lib/auth';
 import { BuildingProvider } from '../lib/BuildingContext';
-import BuildingSwitcher from '../components/BuildingSwitcher';
 import ChangePasswordModal from '../components/ChangePasswordModal';
+import { fetchPgConfig, type PGConfigRow } from '../data/pgConfig';
 
 interface NavItem {
   path: string;
@@ -54,16 +54,35 @@ function AdminLayoutInner({ user }: { user: AppUser }) {
   const navigate = useNavigate();
   const [mustChangePwd, setMustChangePwd] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [pgConfig, setPgConfig] = useState<PGConfigRow | null>(null);
+  const [pgLoading, setPgLoading] = useState(true);
+  const [pgErrorMsg, setPgErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setSidebarOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
+    let mounted = true;
     (async () => {
       const s = await getSession();
-      setMustChangePwd(s?.user?.user_metadata?.must_change_password === true);
+      if (mounted) {
+        setMustChangePwd(s?.user?.user_metadata?.must_change_password === true);
+      }
+      try {
+        const cfg = await fetchPgConfig();
+        if (mounted) setPgConfig(cfg);
+      } catch (e) {
+        if (mounted) {
+          setPgErrorMsg(e instanceof Error ? e.message : String(e));
+        }
+      } finally {
+        if (mounted) setPgLoading(false);
+      }
     })();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   const handleLogout = async () => {
@@ -98,25 +117,29 @@ function AdminLayoutInner({ user }: { user: AppUser }) {
           </button>
           <div className="flex items-center gap-2 mb-2">
             <div className="w-7 h-7 rounded-md bg-[#B85138] grid place-items-center text-white text-[11px] font-bold tracking-tight">
-              PG
+              {pgConfig?.name ? pgConfig.name.slice(0, 2).toUpperCase() : 'PG'}
             </div>
             <span className="text-[10px] uppercase tracking-[0.18em] text-gray-500 font-semibold">
-              Hostel Management
+              {pgLoading ? 'Loading PG…' : (pgConfig?.name || 'PG')}
             </span>
           </div>
-          <h1 className="text-xl font-bold text-gray-800">Admin Portal</h1>
+          <h1 className="text-xl font-bold text-gray-800">
+            {pgLoading ? 'Admin Portal' : `${pgConfig?.name || 'PG'} Admin`}
+          </h1>
+          {pgErrorMsg && (
+            <p className="text-xs text-red-500 mt-1" title={pgErrorMsg}>
+              Config fetch fallback active
+            </p>
+          )}
           <p className="text-sm text-gray-600 mt-1">{user.name ?? 'Warden'}</p>
-          <div className="mt-3">
-            <BuildingSwitcher />
-          </div>
           {user.role === 'super' && (
             <p className="text-[10px] uppercase tracking-wide text-gray-400 mt-2">
-              Super Admin · all buildings
+              Super Admin
             </p>
           )}
           {user.role === 'building_staff' && (
             <p className="text-[10px] uppercase tracking-wide text-gray-400 mt-2">
-              Building Staff
+              Staff
             </p>
           )}
         </div>
@@ -159,9 +182,11 @@ function AdminLayoutInner({ user }: { user: AppUser }) {
           </button>
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-md bg-[#B85138] grid place-items-center text-white text-[10px] font-bold tracking-tight">
-              PG
+              {pgConfig?.name ? pgConfig.name.slice(0, 2).toUpperCase() : 'PG'}
             </div>
-            <span className="text-sm font-semibold text-gray-800">Admin</span>
+            <span className="text-sm font-semibold text-gray-800">
+              {pgConfig?.name ? `${pgConfig.name} Admin` : 'Admin'}
+            </span>
           </div>
           <div className="w-9" />
         </div>

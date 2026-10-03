@@ -34,6 +34,8 @@ interface BuildingContextValue {
   currentId: number | null;
   current: BuildingRow | null;
   isAllBuildings: boolean;
+  /** Explicit semantic alias for PG-wide mode (currentId === null). */
+  isPgWideMode: boolean;
   setCurrent: (id: number | null) => void;
   refresh: () => Promise<void>;
 }
@@ -41,7 +43,7 @@ interface BuildingContextValue {
 const BuildingContext = createContext<BuildingContextValue | null>(null);
 
 const STORAGE_KEY = 'pg.current-building-id';
-// Sentinel stored in localStorage to mean "all buildings".
+// Sentinel stored in localStorage to mean "all buildings" / PG-wide mode.
 const ALL_SENTINEL = '__all__';
 
 export function BuildingProvider({
@@ -131,6 +133,7 @@ export function BuildingProvider({
 
   const current = buildings.find((b) => b.id === currentId) ?? null;
   const isAllBuildings = currentId === null;
+  const isPgWideMode = currentId === null;
 
   return (
     <BuildingContext.Provider
@@ -141,6 +144,7 @@ export function BuildingProvider({
         currentId,
         current,
         isAllBuildings,
+        isPgWideMode,
         setCurrent,
         refresh: fetchBuildings,
       }}

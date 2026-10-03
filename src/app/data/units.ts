@@ -20,15 +20,15 @@ export interface UnitRowWithBuilding extends UnitRow {
   building_short_name: string | null;
 }
 
-/** Pass `null` for cross-building list. */
+/** Pass `null` or omit argument for PG-wide list. Pass numeric ID for building filter. */
 export async function fetchUnits(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<UnitRowWithBuilding[]> {
   let q = supabase
     .from('units')
     .select('*, buildings(short_name)')
     .order('id');
-  if (buildingId !== null) q = q.eq('building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchUnits');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,15 +38,15 @@ export async function fetchUnits(
   }));
 }
 
-/** Leaf units = units that have beds attached. */
+/** Leaf units = units that have beds attached. Pass `null` or omit for PG-wide list. */
 export async function fetchLeafUnits(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<UnitRowWithBuilding[]> {
   let q = supabase
     .from('units')
     .select('*, buildings(short_name), beds!inner(id)')
     .order('id');
-  if (buildingId !== null) q = q.eq('building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchLeafUnits');
   const seen = new Set<number>();
@@ -106,22 +106,26 @@ export interface BuildingStructureCounts {
 }
 
 export async function getBuildingStructure(
-  buildingId: number,
+  buildingId?: number | null,
 ): Promise<BuildingStructureCounts> {
-  const { data: unitRows, error: uErr } = await supabase
-    .from('units')
-    .select('id, type')
-    .eq('building_id', buildingId);
+  let uQuery = supabase.from('units').select('id, type');
+  let bQuery = supabase
+    .from('beds')
+    .select('id, is_occupied, units!inner(building_id)');
+
+  if (typeof buildingId === 'number') {
+    uQuery = uQuery.eq('building_id', buildingId);
+    bQuery = bQuery.eq('units.building_id', buildingId);
+  }
+
+  const { data: unitRows, error: uErr } = await uQuery;
   if (uErr) throw pgError(uErr, 'getBuildingStructure.units');
 
-  const { data: bedRows, error: bErr } = await supabase
-    .from('beds')
-    .select('id, is_occupied, units!inner(building_id)')
-    .eq('units.building_id', buildingId);
+  const { data: bedRows, error: bErr } = await bQuery;
   if (bErr) throw pgError(bErr, 'getBuildingStructure.beds');
 
   const counts: BuildingStructureCounts = {
-    building_id: buildingId,
+    building_id: buildingId ?? 0,
     floors: 0,
     flats: 0,
     rooms: 0,

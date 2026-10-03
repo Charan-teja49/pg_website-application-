@@ -14,16 +14,16 @@ export interface AnnouncementRowEnriched extends AnnouncementRow {
 
 /**
  * When `buildingId` is a number: returns that building's announcements + globals.
- * When `null`: returns every announcement across the system.
+ * When `null` or omitted: returns every announcement across the system (PG-wide mode).
  */
 export async function fetchAnnouncements(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<AnnouncementRowEnriched[]> {
   let q = supabase
     .from('announcements')
     .select('*, buildings(short_name)')
     .order('created_at', { ascending: false });
-  if (buildingId !== null) {
+  if (typeof buildingId === 'number') {
     q = q.or(`building_id.eq.${buildingId},building_id.is.null`);
   }
   const { data, error } = await q;

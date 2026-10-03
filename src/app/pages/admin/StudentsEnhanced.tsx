@@ -72,7 +72,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export default function StudentsEnhanced() {
-  const { current, isAllBuildings, buildings, loading: buildingLoading } = useBuilding();
+  const { buildings, loading: buildingLoading } = useBuilding();
   const [students, setStudents] = useState<StudentRowWithBuilding[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,8 +91,7 @@ export default function StudentsEnhanced() {
   const [availableBeds, setAvailableBeds] = useState<BedRowEnriched[]>([]);
   const [loadingBeds, setLoadingBeds] = useState(false);
 
-  // When the building chosen in the form changes, load that building's free beds.
-  // Include the editing student's own bed if any, so it shows as the current selection.
+  // When the building/section chosen in the form changes, load that section's free beds.
   useEffect(() => {
     if (!showForm || !formData.building_id) {
       setAvailableBeds([]);
@@ -121,9 +120,7 @@ export default function StudentsEnhanced() {
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
-    fetchStudents(buildingId)
+    fetchStudents(null)
       .then((rows) => {
         if (!cancelled) setStudents(rows);
       })
@@ -137,20 +134,17 @@ export default function StudentsEnhanced() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, [buildingLoading]);
 
   const reload = async () => {
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-    const rows = await fetchStudents(buildingId);
+    const rows = await fetchStudents(null);
     setStudents(rows);
   };
 
   const resetForm = () => {
     setFormData({
       ...EMPTY_FORM,
-      building_id: isAllBuildings
-        ? buildings[0]?.id ?? null
-        : current?.id ?? null,
+      building_id: buildings[0]?.id ?? null,
     });
     setAadhaarFile(null);
   };
@@ -373,9 +367,7 @@ export default function StudentsEnhanced() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `students-${
-      isAllBuildings ? 'all' : current?.code ?? 'building'
-    }-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `students-pg-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -403,7 +395,7 @@ export default function StudentsEnhanced() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-3xl font-bold text-gray-800">Student Management</h1>
         </div>
@@ -440,7 +432,6 @@ export default function StudentsEnhanced() {
           setFormData={setFormData}
           aadhaarFile={aadhaarFile}
           setAadhaarFile={setAadhaarFile}
-          isAllBuildings={isAllBuildings}
           buildings={buildings}
           availableBeds={availableBeds}
           loadingBeds={loadingBeds}
@@ -538,9 +529,7 @@ export default function StudentsEnhanced() {
                   <td className="py-3 px-4 text-sm text-gray-700">
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{s.name}</span>
-                      {isAllBuildings && (
-                        <BuildingTag shortName={s.building_short_name} />
-                      )}
+                      <BuildingTag shortName={s.building_short_name} />
                     </div>
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-700">{s.college_id ?? '—'}</td>
@@ -637,7 +626,6 @@ interface StudentFormModalProps {
   setFormData: (s: FormState) => void;
   aadhaarFile: File | null;
   setAadhaarFile: (f: File | null) => void;
-  isAllBuildings: boolean;
   buildings: BuildingRow[];
   availableBeds: BedRowEnriched[];
   loadingBeds: boolean;
@@ -655,7 +643,6 @@ function StudentFormModal({
   setFormData,
   aadhaarFile,
   setAadhaarFile,
-  isAllBuildings: _isAllBuildings,
   buildings,
   availableBeds,
   loadingBeds,
@@ -819,9 +806,9 @@ function StudentFormModal({
             {/* Hostel placement */}
             <Section
               title="Hostel placement"
-              subtitle="Building + room/bed assignment"
+              subtitle="Section/Block + room/bed assignment"
             >
-              <Field label="Building" required>
+              <Field label="Section / Block" required>
                 <select
                   value={formData.building_id ?? ''}
                   onChange={(e) =>
@@ -834,7 +821,7 @@ function StudentFormModal({
                   className={INPUT_CLS}
                   required
                 >
-                  <option value="">Select a building</option>
+                  <option value="">Select a section / block</option>
                   {buildings.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.short_name} — {b.name}

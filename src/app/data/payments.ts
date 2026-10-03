@@ -30,9 +30,9 @@ export interface PaymentRowEnriched extends PaymentRow {
 
 export type PaymentInput = Omit<PaymentRow, 'id' | 'created_at'>;
 
-/** Pass `null` for cross-building list. */
+/** Pass `null` or omit argument for PG-wide payment list. Pass numeric ID for building filter. */
 export async function fetchPaymentsForBuilding(
-  buildingId: number | null,
+  buildingId?: number | null,
 ): Promise<PaymentRowEnriched[]> {
   let q = supabase
     .from('payments')
@@ -40,7 +40,7 @@ export async function fetchPaymentsForBuilding(
       '*, students!inner(building_id, name, buildings(short_name), fee_structures(payment_status, balance_amount))',
     )
     .order('payment_date', { ascending: false });
-  if (buildingId !== null) q = q.eq('students.building_id', buildingId);
+  if (typeof buildingId === 'number') q = q.eq('students.building_id', buildingId);
   const { data, error } = await q;
   if (error) throw pgError(error, 'fetchPaymentsForBuilding');
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
