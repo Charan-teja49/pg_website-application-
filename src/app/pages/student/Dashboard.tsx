@@ -16,14 +16,12 @@ import {
   fetchAnnouncements,
   type AnnouncementRowEnriched,
 } from '../../data/announcements';
-import { fetchBuildings, type BuildingRow } from '../../data/buildings';
 import PaymentStatusBadge from '../../components/PaymentStatusBadge';
 
 export default function StudentDashboard() {
   const navigate = useNavigate();
   const [user, setUser] = useState<AppUser | null>(null);
   const [student, setStudent] = useState<StudentRow | null>(null);
-  const [building, setBuilding] = useState<BuildingRow | null>(null);
   const [fee, setFee] = useState<FeeStructureRow | null>(null);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementRowEnriched[]>(
@@ -47,7 +45,7 @@ export default function StudentDashboard() {
         if (cancelled) return;
         setUser(u);
 
-        const [studentRow, feeRow, paymentRows, announcementRows, buildings] =
+        const [studentRow, feeRow, paymentRows, announcementRows] =
           await Promise.all([
             getStudent(u.recordId),
             getFeeStructure(u.recordId),
@@ -55,7 +53,6 @@ export default function StudentDashboard() {
             u.buildingId !== null
               ? fetchAnnouncements(u.buildingId)
               : Promise.resolve([] as AnnouncementRowEnriched[]),
-            fetchBuildings(),
           ]);
 
         if (cancelled) return;
@@ -63,9 +60,6 @@ export default function StudentDashboard() {
         setFee(feeRow);
         setPayments(paymentRows);
         setAnnouncements(announcementRows);
-        setBuilding(
-          buildings.find((b) => b.id === u.buildingId) ?? null,
-        );
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : String(e));
@@ -101,7 +95,7 @@ export default function StudentDashboard() {
       {/* Hero card */}
       <div className="rounded-lg border border-[#FBE6DD] bg-gradient-to-r from-[#FBE6DD] to-white p-6 mb-8">
         <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-          {building?.short_name ?? 'Student Portal'}
+          PG Property
         </p>
         <h1 className="text-3xl font-bold text-gray-800">
           Welcome, {user.name ?? 'Student'}
@@ -223,9 +217,6 @@ export default function StudentDashboard() {
                   <p className="text-sm text-gray-600 mt-1">{a.message}</p>
                   <p className="text-xs text-gray-500 mt-2">
                     {new Date(a.created_at).toLocaleDateString('en-IN')}
-                    {a.building_short_name
-                      ? ` · ${a.building_short_name}`
-                      : ' · Global'}
                   </p>
                 </li>
               ))}

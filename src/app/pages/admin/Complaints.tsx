@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Filter } from 'lucide-react';
 import { toast } from 'sonner';
-import BuildingTag from '../../components/BuildingTag';
-import { useBuilding } from '../../lib/BuildingContext';
 import {
   fetchComplaintsForBuilding,
   updateComplaintStatus,
@@ -22,7 +20,6 @@ const CATEGORY_OPTIONS: ('all' | ComplaintCategory)[] = [
 ];
 
 export default function AdminComplaints() {
-  const { current, isAllBuildings, loading: buildingLoading } = useBuilding();
   const [complaints, setComplaints] = useState<ComplaintRowEnriched[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -30,14 +27,11 @@ export default function AdminComplaints() {
   const [categoryFilter, setCategoryFilter] = useState<ComplaintCategory | 'all'>('all');
 
   useEffect(() => {
-    if (buildingLoading) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
-    fetchComplaintsForBuilding(buildingId)
+    fetchComplaintsForBuilding(null)
       .then((c) => {
         if (!cancelled) setComplaints(c);
       })
@@ -51,11 +45,10 @@ export default function AdminComplaints() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, []);
 
   const reload = async () => {
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-    const c = await fetchComplaintsForBuilding(buildingId);
+    const c = await fetchComplaintsForBuilding(null);
     setComplaints(c);
   };
 
@@ -99,7 +92,7 @@ export default function AdminComplaints() {
     }
   };
 
-  if (buildingLoading || (loading && complaints.length === 0)) {
+  if (loading && complaints.length === 0) {
     return <div className="text-gray-600">Loading…</div>;
   }
 
@@ -108,7 +101,7 @@ export default function AdminComplaints() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 break-words">
             Complaint Management
@@ -197,9 +190,6 @@ export default function AdminComplaints() {
                       >
                         {complaint.status}
                       </span>
-                      {isAllBuildings && (
-                        <BuildingTag shortName={complaint.building_short_name} />
-                      )}
                     </div>
                     <p className="text-sm text-gray-600 mb-2 break-words whitespace-pre-line">
                       {complaint.description}

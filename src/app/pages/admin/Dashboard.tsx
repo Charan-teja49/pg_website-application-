@@ -145,7 +145,6 @@ export default function AdminDashboard() {
         <div className="lg:col-span-2">
           <ActivityFeed
             buildingId={null}
-            showBuildingTag={true}
             limit={10}
           />
         </div>

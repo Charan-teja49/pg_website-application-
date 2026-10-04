@@ -13,7 +13,6 @@ import {
 import { toast } from 'sonner';
 import MaskedInput from '../../components/MaskedInput';
 import FileUpload from '../../components/FileUpload';
-import BuildingTag from '../../components/BuildingTag';
 import PhoneActions from '../../components/PhoneActions';
 import AllotmentLetter from '../../components/AllotmentLetter';
 import { feeReminderMessage, whatsappLink } from '../../lib/whatsapp';
@@ -25,6 +24,7 @@ import {
   updateStudent,
   deleteStudent,
   uploadAadhaarImage,
+  getAadhaarSignedUrl,
   type StudentRow,
   type StudentRowWithBuilding,
   type StudentStatus,
@@ -87,9 +87,28 @@ export default function StudentsEnhanced() {
   const [submitting, setSubmitting] = useState(false);
   const [showBulkReminder, setShowBulkReminder] = useState(false);
   const [aadhaarFile, setAadhaarFile] = useState<File | null>(null);
+  const [aadhaarPreviewUrl, setAadhaarPreviewUrl] = useState<string | null>(null);
   const [formData, setFormData] = useState<FormState>(EMPTY_FORM);
   const [availableBeds, setAvailableBeds] = useState<BedRowEnriched[]>([]);
   const [loadingBeds, setLoadingBeds] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!formData.aadhaar_image_url) {
+      setAadhaarPreviewUrl(null);
+      return;
+    }
+    getAadhaarSignedUrl(formData.aadhaar_image_url)
+      .then((url) => {
+        if (active) setAadhaarPreviewUrl(url);
+      })
+      .catch(() => {
+        if (active) setAadhaarPreviewUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [formData.aadhaar_image_url]);
 
   // When the building/section chosen in the form changes, load that section's free beds.
   useEffect(() => {
@@ -152,10 +171,11 @@ export default function StudentsEnhanced() {
   const openCreate = () => {
     setEditingStudent(null);
     resetForm();
+    setAadhaarPreviewUrl(null);
     setShowForm(true);
   };
 
-  const openEdit = (s: StudentRowWithBuilding) => {
+  const openEdit = async (s: StudentRowWithBuilding) => {
     setEditingStudent(s);
     setFormData({
       name: s.name,
@@ -172,6 +192,11 @@ export default function StudentsEnhanced() {
       bed_id: s.bed_id,
     });
     setAadhaarFile(null);
+    try {
+      setAadhaarPreviewUrl(await getAadhaarSignedUrl(s.aadhaar_image_url));
+    } catch {
+      setAadhaarPreviewUrl(null);
+    }
     setShowForm(true);
   };
 
@@ -179,6 +204,7 @@ export default function StudentsEnhanced() {
     setShowForm(false);
     setEditingStudent(null);
     setAadhaarFile(null);
+    setAadhaarPreviewUrl(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -193,7 +219,7 @@ export default function StudentsEnhanced() {
       return;
     }
     if (!formData.building_id) {
-      toast.error('Please pick a building for this student');
+      toast.error('Please select an accommodation section for this student');
       return;
     }
 
@@ -335,7 +361,6 @@ export default function StudentsEnhanced() {
       'College ID',
       'Branch',
       'Course',
-      'Building',
       'Unit',
       'Bed',
       'Fee status',
@@ -350,7 +375,6 @@ export default function StudentsEnhanced() {
       s.college_id ?? '',
       s.branch ?? '',
       s.course ?? '',
-      s.building_short_name ?? '',
       s.unit_label ?? '',
       s.bed_label ?? '',
       s.fee_payment_status ?? '',
@@ -432,6 +456,7 @@ export default function StudentsEnhanced() {
           setFormData={setFormData}
           aadhaarFile={aadhaarFile}
           setAadhaarFile={setAadhaarFile}
+          aadhaarPreviewUrl={aadhaarPreviewUrl}
           buildings={buildings}
           availableBeds={availableBeds}
           loadingBeds={loadingBeds}
@@ -529,7 +554,6 @@ export default function StudentsEnhanced() {
                   <td className="py-3 px-4 text-sm text-gray-700">
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{s.name}</span>
-                      <BuildingTag shortName={s.building_short_name} />
                     </div>
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-700">{s.college_id ?? '—'}</td>
@@ -575,7 +599,7 @@ export default function StudentsEnhanced() {
                             ? feeReminderMessage(
                                 s.name,
                                 s.fee_balance,
-                                s.building_short_name ?? '',
+                                'Property',
                               )
                             : undefined
                         }
@@ -626,6 +650,7 @@ interface StudentFormModalProps {
   setFormData: (s: FormState) => void;
   aadhaarFile: File | null;
   setAadhaarFile: (f: File | null) => void;
+  aadhaarPreviewUrl: string | null;
   buildings: BuildingRow[];
   availableBeds: BedRowEnriched[];
   loadingBeds: boolean;
@@ -643,6 +668,7 @@ function StudentFormModal({
   setFormData,
   aadhaarFile,
   setAadhaarFile,
+  aadhaarPreviewUrl,
   buildings,
   availableBeds,
   loadingBeds,
@@ -793,7 +819,7 @@ function StudentFormModal({
               <FullWidth>
                 <FileUpload
                   label="Aadhaar card image (optional)"
-                  currentFileUrl={formData.aadhaar_image_url}
+                  currentFileUrl={aadhaarPreviewUrl ?? undefined}
                   onFileSelect={(file) => setAadhaarFile(file)}
                   onFileRemove={() => {
                     setAadhaarFile(null);
@@ -822,9 +848,9 @@ function StudentFormModal({
                   required
                 >
                   <option value="">Select a section / block</option>
-                  {buildings.map((b) => (
+                  {buildings.map((b, index) => (
                     <option key={b.id} value={b.id}>
-                      {b.short_name} — {b.name}
+                      Section {index + 1}
                     </option>
                   ))}
                 </select>
@@ -833,7 +859,7 @@ function StudentFormModal({
                 label="Room / bed"
                 hint={
                   !formData.building_id
-                    ? 'Choose a building first'
+                    ? 'Choose a section first'
                     : loadingBeds
                       ? 'Loading available beds…'
                       : `${availableBeds.length} free`
@@ -1019,12 +1045,27 @@ function ViewStudentModal({
     bed: { label: string } | null;
   }>({ unit: null, bed: null });
   const [loadingAllotment, setLoadingAllotment] = useState(false);
+  const [aadhaarImageUrl, setAadhaarImageUrl] = useState<string | null>(null);
 
   const building = buildings.find((b) => b.id === student.building_id) ?? null;
 
+  useEffect(() => {
+    let active = true;
+    getAadhaarSignedUrl(student.aadhaar_image_url)
+      .then((url) => {
+        if (active) setAadhaarImageUrl(url);
+      })
+      .catch(() => {
+        if (active) setAadhaarImageUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [student.aadhaar_image_url]);
+
   const openAllotment = async () => {
     if (!building) {
-      toast.error('Student is not assigned to a building yet.');
+      toast.error('Student is not assigned to an accommodation section yet.');
       return;
     }
     setLoadingAllotment(true);
@@ -1062,7 +1103,6 @@ function ViewStudentModal({
         <div className="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 flex-shrink-0">
           <div className="flex items-center gap-3 flex-wrap">
             <h2 className="text-2xl font-bold text-gray-800">{student.name}</h2>
-            <BuildingTag shortName={student.building_short_name} />
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -1072,7 +1112,7 @@ function ViewStudentModal({
               title={
                 building
                   ? 'Generate printable allotment letter'
-                  : 'Assign a building first'
+                  : 'Assign an accommodation section first'
               }
             >
               <FileText className="w-4 h-4" />
@@ -1102,8 +1142,8 @@ function ViewStudentModal({
               aadhaar_number: student.aadhaar_number,
             }}
             building={{
-              name: building.name,
-              short_name: building.short_name,
+              name: 'PG Property',
+              short_name: 'PG',
               yearly_fee: building.yearly_fee,
               electricity_fee: building.electricity_fee,
               non_refundable_fee: building.non_refundable_fee,
@@ -1171,11 +1211,11 @@ function ViewStudentModal({
           </div>
         </div>
 
-        {student.aadhaar_image_url && (
+        {aadhaarImageUrl && (
           <div className="mb-4">
             <p className="text-sm text-gray-600 mb-2">Aadhaar Card</p>
             <img
-              src={student.aadhaar_image_url}
+              src={aadhaarImageUrl}
               alt="Aadhaar Card"
               className="w-full max-w-md rounded-lg border border-gray-300"
             />
@@ -1227,12 +1267,10 @@ function ViewStudentModal({
 
 /**
  * Default template used to seed the bulk-reminder editor. Admin can edit this
- * freely; `{name}`, `{balance}`, and `{building}` are replaced per-recipient
- * at send-time. We keep them as literals so the admin can shape the message
- * once and have it personalised when WhatsApp links are opened.
+ * freely; `{name}` and `{balance}` are replaced per-recipient at send-time.
  */
 const BULK_TEMPLATE_DEFAULT =
-  'Hi {name}, this is a friendly reminder from PG {building}. Your hostel-fee balance is ₹{balance}. Please pay at your earliest convenience. Thanks. — Warden';
+  'Hi {name}, this is a friendly reminder from PG Property. Your hostel-fee balance is ₹{balance}. Please pay at your earliest convenience. Thanks. — Warden';
 
 function renderBulkTemplate(
   template: string,
@@ -1241,8 +1279,7 @@ function renderBulkTemplate(
   const balance = s.fee_balance ?? 0;
   return template
     .replace(/\{name\}/g, s.name)
-    .replace(/\{balance\}/g, balance.toLocaleString('en-IN'))
-    .replace(/\{building\}/g, s.building_short_name ?? '');
+    .replace(/\{balance\}/g, balance.toLocaleString('en-IN'));
 }
 
 function BulkReminderModal({
@@ -1324,8 +1361,8 @@ function BulkReminderModal({
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
             />
             <p className="text-[10px] text-gray-500 mt-1">
-              Placeholders: <code>{'{name}'}</code>, <code>{'{balance}'}</code>,{' '}
-              <code>{'{building}'}</code> — replaced per recipient at send time.
+              Placeholders: <code>{'{name}'}</code>, <code>{'{balance}'}</code> —
+              replaced per recipient at send time.
             </p>
           </div>
 

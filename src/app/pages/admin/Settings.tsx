@@ -46,8 +46,8 @@ interface StructureDrafts {
   planned_capacity: string;
   flatsCount: string;
   bedsPerFlat: string;
-  villasCount: string;
-  bedsPerVilla: string;
+  unitsCount: string;
+  bedsPerUnit: string;
   flatsPerFloor: string;
   roomsPerFlat: string;
   bedsPerRoom: string;
@@ -67,8 +67,8 @@ const structureDraftFor = (b: BuildingRow): StructureDrafts => {
     planned_capacity: String(b.planned_capacity),
     flatsCount: '1',
     bedsPerFlat: String(seed.beds_per_unit ?? bedsDefault),
-    villasCount: '1',
-    bedsPerVilla: String(seed.beds_per_unit ?? bedsDefault),
+    unitsCount: '1',
+    bedsPerUnit: String(seed.beds_per_unit ?? bedsDefault),
     flatsPerFloor: String(seed.flats_per_floor ?? 2),
     roomsPerFlat: String(seed.rooms_per_flat ?? 2),
     bedsPerRoom: String(seed.beds_per_unit ?? bedsDefault),
@@ -235,7 +235,7 @@ export default function AdminSettings() {
       await updatePlannedCapacity(b.id, n);
       await reload();
       await refresh();
-      toast.success(`Updated planned capacity for ${b.short_name || b.name}.`);
+      toast.success('Updated planned capacity.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -251,15 +251,15 @@ export default function AdminSettings() {
     setAddingStructId(b.id);
     try {
       if (cfg.hierarchy.has_villas) {
-        const count = Number(sd.villasCount);
-        const beds = Number(sd.bedsPerVilla);
+        const count = Number(sd.unitsCount);
+        const beds = Number(sd.bedsPerUnit);
         if (!(count > 0) || !(beds > 0)) {
-          toast.error('Villa count and beds per villa must be positive.');
+          toast.error('Unit count and beds per unit must be positive.');
           return;
         }
         const res = await addVillas(b.id, count, beds);
         toast.success(
-          `Added ${res.villasCreated} villas + ${res.bedsCreated} beds.`,
+          `Added ${res.villasCreated} accommodation units + ${res.bedsCreated} beds.`,
         );
       } else if (cfg.hierarchy.has_floors) {
         const flatsPerFloor = Number(sd.flatsPerFloor);
@@ -488,7 +488,7 @@ export default function AdminSettings() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {buildings.map((b) => {
+          {buildings.map((b, index) => {
             const draft = drafts[b.id];
             const sd = structDrafts[b.id];
             if (!draft || !sd) return null;
@@ -516,7 +516,7 @@ export default function AdminSettings() {
                     </div>
                     <div>
                       <h3 className="text-lg font-bold text-gray-800">
-                        {b.name}
+                        Section {index + 1}
                       </h3>
                       <p className="text-[10px] uppercase tracking-wide text-gray-500 font-semibold">
                         Planned capacity {b.planned_capacity}
@@ -615,7 +615,7 @@ export default function AdminSettings() {
                         <KpiTile label="Floors" value={c?.floors ?? '—'} />
                         <KpiTile label="Flats" value={c?.flats ?? '—'} />
                         <KpiTile label="Rooms" value={c?.rooms ?? '—'} />
-                        <KpiTile label="Villas" value={c?.villas ?? '—'} />
+                        <KpiTile label="Units" value={c?.villas ?? '—'} />
                         <KpiTile label="Beds" value={c?.beds_total ?? '—'} />
                         <KpiTile
                           label="Occupied"
@@ -657,7 +657,7 @@ export default function AdminSettings() {
                       </div>
 
                       {cfg?.hierarchy.has_villas ? (
-                        <VillasForm
+                        <UnitsForm
                           sd={sd}
                           adding={addingThis}
                           onChange={(p) => updateStructDraft(b.id, p)}
@@ -835,7 +835,7 @@ function FlatsForm({
   );
 }
 
-function VillasForm({
+function UnitsForm({
   sd,
   adding,
   onChange,
@@ -846,31 +846,31 @@ function VillasForm({
   onChange: (p: Partial<StructureDrafts>) => void;
   onSubmit: () => void;
 }) {
-  const count = Number(sd.villasCount) || 0;
-  const beds = Number(sd.bedsPerVilla) || 0;
+  const count = Number(sd.unitsCount) || 0;
+  const beds = Number(sd.bedsPerUnit) || 0;
   return (
     <div className="rounded-lg border border-[#B85138]/15 bg-white p-4 space-y-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-[#92402C]">
-        Add villas
+        Add accommodation units
       </p>
       <div className="grid grid-cols-2 gap-3">
         <NumField
-          label="How many villas?"
-          value={sd.villasCount}
-          onChange={(v) => onChange({ villasCount: v })}
+          label="How many units?"
+          value={sd.unitsCount}
+          onChange={(v) => onChange({ unitsCount: v })}
         />
         <NumField
           label="Beds per villa"
-          value={sd.bedsPerVilla}
-          onChange={(v) => onChange({ bedsPerVilla: v })}
+          value={sd.bedsPerUnit}
+          onChange={(v) => onChange({ bedsPerUnit: v })}
         />
       </div>
       <div className="flex items-center justify-between">
         <p className="text-[11px] text-gray-500">
-          Will create: <strong>{count}</strong> villas +{' '}
+          Will create: <strong>{count}</strong> units +{' '}
           <strong>{count * beds}</strong> beds.
         </p>
-        <AddButton adding={adding} onClick={onSubmit} label="Add villas" />
+        <AddButton adding={adding} onClick={onSubmit} label="Add units" />
       </div>
     </div>
   );

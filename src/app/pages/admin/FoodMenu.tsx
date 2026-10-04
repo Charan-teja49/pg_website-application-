@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Edit, Check, X } from 'lucide-react';
 import { toast } from 'sonner';
-import BuildingTag from '../../components/BuildingTag';
-import { useBuilding } from '../../lib/BuildingContext';
 import {
   fetchFoodMenu,
   updateFoodMenuItems,
@@ -22,24 +20,20 @@ const DAYS = [
 const MEALS: MealType[] = ['Breakfast', 'Lunch', 'Dinner'];
 
 export default function AdminFoodMenu() {
-  const { current, isAllBuildings, loading: buildingLoading } = useBuilding();
   const [menu, setMenu] = useState<FoodMenuRowEnriched[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (buildingLoading) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
-    fetchFoodMenu(buildingId)
+    fetchFoodMenu(null)
       .then((rows) => {
         if (!cancelled) setMenu(rows);
       })
@@ -53,26 +47,56 @@ export default function AdminFoodMenu() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, []);
 
-  const handleEdit = (row: FoodMenuRowEnriched) => {
-    setEditingId(row.id);
-    setEditValue(row.items);
+  const menuByKey = useMemo(() => {
+    const grouped = new Map<string, FoodMenuRowEnriched[]>();
+    menu.forEach((row) => {
+      const key = `${row.day_of_week}|${row.meal_type}`;
+      const rows = grouped.get(key) ?? [];
+      rows.push(row);
+      grouped.set(key, rows);
+    });
+    return grouped;
+  }, [menu]);
+
+  const getCellKey = (day: string, meal: MealType) => `${day}|${meal}`;
+
+  const getCellRows = (day: string, meal: MealType) =>
+    menuByKey.get(getCellKey(day, meal)) ?? [];
+
+  const handleEdit = (day: string, meal: MealType) => {
+    const rows = getCellRows(day, meal);
+    if (new Set(rows.map((row) => row.items)).size > 1) return;
+    setEditingKey(getCellKey(day, meal));
+    setEditValue([...new Set(rows.map((row) => row.items))].join('\n'));
   };
 
   const handleCancel = () => {
-    setEditingId(null);
+    setEditingKey(null);
     setEditValue('');
   };
 
-  const handleSave = async (id: number) => {
+  const handleSave = async (day: string, meal: MealType) => {
+    const rows = getCellRows(day, meal);
+    if (new Set(rows.map((row) => row.items)).size > 1) {
+      setEditingKey(null);
+      setEditValue('');
+      toast.error('This menu cell has multiple underlying values and is read-only.');
+      return;
+    }
     setSaving(true);
     try {
-      await updateFoodMenuItems(id, editValue);
+      await Promise.all(rows.map((row) => updateFoodMenuItems(row.id, editValue)));
+      const key = getCellKey(day, meal);
       setMenu((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, items: editValue } : m)),
+        prev.map((row) =>
+          `${row.day_of_week}|${row.meal_type}` === key
+            ? { ...row, items: editValue }
+            : row,
+        ),
       );
-      setEditingId(null);
+      setEditingKey(null);
       setEditValue('');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -81,34 +105,16 @@ export default function AdminFoodMenu() {
     }
   };
 
-  // Group by building → day → meal_type
-  const grouped = useMemo(() => {
-    const out = new Map<string, FoodMenuRowEnriched[]>();
-    menu.forEach((row) => {
-      const key = `${row.building_id}|${row.building_short_name ?? ''}`;
-      const list = out.get(key) ?? [];
-      list.push(row);
-      out.set(key, list);
-    });
-    return Array.from(out.entries()).map(([key, rows]) => {
-      const [, shortName] = key.split('|');
-      return { buildingShortName: shortName, rows };
-    });
-  }, [menu]);
-
-  if (buildingLoading || (loading && menu.length === 0)) {
+  if (loading && menu.length === 0) {
     return <div className="text-gray-600">Loading…</div>;
   }
-
-  const findCell = (rows: FoodMenuRowEnriched[], day: string, meal: MealType) =>
-    rows.find((r) => r.day_of_week === day && r.meal_type === meal);
 
   return (
     <div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 break-words">
             Food Menu Management
@@ -129,24 +135,12 @@ export default function AdminFoodMenu() {
         </p>
       </div>
 
-      {grouped.length === 0 ? (
+      {menu.length === 0 ? (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center text-gray-500 text-sm">
-          No menu items yet for this building.
+          No menu items yet for this PG property.
         </div>
       ) : (
-        <div className="space-y-8">
-          {grouped.map(({ buildingShortName, rows }) => (
-            <div key={buildingShortName}>
-              {isAllBuildings && (
-                <div className="flex items-center gap-3 mb-3">
-                  <h2 className="text-2xl font-bold text-gray-800">
-                    {buildingShortName || 'Building'}
-                  </h2>
-                  <BuildingTag shortName={buildingShortName} />
-                </div>
-              )}
-
-              <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
                 <table className="w-full">
                   <thead>
                     <tr className="bg-gray-50 border-b border-gray-200">
@@ -170,8 +164,9 @@ export default function AdminFoodMenu() {
                           {day}
                         </td>
                         {MEALS.map((meal) => {
-                          const cell = findCell(rows, day, meal);
-                          if (!cell) {
+                          const cellRows = getCellRows(day, meal);
+                          const cellKey = getCellKey(day, meal);
+                          if (cellRows.length === 0) {
                             return (
                               <td
                                 key={meal}
@@ -181,10 +176,21 @@ export default function AdminFoodMenu() {
                               </td>
                             );
                           }
-                          const isEditing = editingId === cell.id;
+                          const cellValues = [...new Set(cellRows.map((row) => row.items))];
+                          const hasDivergentValues = cellValues.length > 1;
+                          const isEditing = editingKey === cellKey;
                           return (
                             <td key={meal} className="py-3 px-4 align-top">
-                              {isEditing ? (
+                              {hasDivergentValues ? (
+                                <div className="space-y-1">
+                                  <p className="text-xs font-semibold text-amber-700">
+                                    Multiple menu values
+                                  </p>
+                                  <p className="text-sm text-gray-700 whitespace-pre-line">
+                                    {cellValues.join('\n')}
+                                  </p>
+                                </div>
+                              ) : isEditing ? (
                                 <div className="flex flex-col gap-2">
                                   <textarea
                                     value={editValue}
@@ -194,7 +200,7 @@ export default function AdminFoodMenu() {
                                   />
                                   <div className="flex gap-1">
                                     <button
-                                      onClick={() => handleSave(cell.id)}
+                                      onClick={() => handleSave(day, meal)}
                                       disabled={saving}
                                       className="p-1 text-emerald-700 hover:bg-emerald-50 rounded"
                                     >
@@ -211,10 +217,10 @@ export default function AdminFoodMenu() {
                               ) : (
                                 <div className="flex justify-between items-start gap-2">
                                   <p className="text-sm text-gray-700 flex-1 whitespace-pre-line">
-                                    {cell.items}
+                                    {cellValues[0]}
                                   </p>
                                   <button
-                                    onClick={() => handleEdit(cell)}
+                                    onClick={() => handleEdit(day, meal)}
                                     className="p-1 text-[#B85138] hover:bg-[#FBE6DD] rounded shrink-0"
                                   >
                                     <Edit className="w-4 h-4" />
@@ -229,9 +235,6 @@ export default function AdminFoodMenu() {
                   </tbody>
                 </table>
               </div>
-            </div>
-          ))}
-        </div>
       )}
     </div>
   );

@@ -109,6 +109,7 @@ async function fetchAdminRow(authUserId: string) {
     .from('admins')
     .select('id, role, assigned_building_id, name')
     .eq('auth_user_id', authUserId)
+    .eq('is_active', true)
     .maybeSingle();
   if (error) throw error;
   return data as

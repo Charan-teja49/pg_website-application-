@@ -42,12 +42,7 @@ export default function StudentFoodMenu() {
         if (cancelled) return;
         setUser(u);
 
-        if (u.buildingId === null) {
-          setMenu([]);
-          return;
-        }
-
-        const rows = await fetchFoodMenu(u.buildingId);
+        const rows = await fetchFoodMenu(null);
         if (!cancelled) setMenu(rows);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
@@ -66,7 +61,11 @@ export default function StudentFoodMenu() {
     const map = new Map<string, Map<MealType, string>>();
     for (const row of menu) {
       const dayMap = map.get(row.day_of_week) ?? new Map<MealType, string>();
-      dayMap.set(row.meal_type, row.items);
+      const existingItems = dayMap.get(row.meal_type);
+      const items = existingItems
+        ? [...new Set([...existingItems.split('\n'), row.items])].join('\n')
+        : row.items;
+      dayMap.set(row.meal_type, items);
       map.set(row.day_of_week, dayMap);
     }
     return map;
@@ -99,7 +98,7 @@ export default function StudentFoodMenu() {
 
       {menu.length === 0 ? (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center text-gray-600">
-          No menu has been published for your building yet.
+          No menu has been published for this PG property yet.
         </div>
       ) : (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">

@@ -1,32 +1,36 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle, XCircle, Clock } from 'lucide-react';
 import { toast } from 'sonner';
-import BuildingTag from '../../components/BuildingTag';
-import { useBuilding } from '../../lib/BuildingContext';
 import {
   fetchRoomChangeRequestsForBuilding,
   updateRoomChangeRequestStatus,
   type RoomChangeRequestRowEnriched,
   type RoomChangeStatus,
 } from '../../data/roomRequests';
+import { fetchUnits, type UnitRowWithBuilding } from '../../data/units';
+import { fetchBedsForBuilding, type BedRowEnriched } from '../../data/beds';
 
 export default function AdminRoomRequests() {
-  const { current, isAllBuildings, loading: buildingLoading } = useBuilding();
   const [requests, setRequests] = useState<RoomChangeRequestRowEnriched[]>([]);
+  const [units, setUnits] = useState<UnitRowWithBuilding[]>([]);
+  const [beds, setBeds] = useState<BedRowEnriched[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (buildingLoading) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
-    fetchRoomChangeRequestsForBuilding(buildingId)
-      .then((rows) => {
+    Promise.all([
+      fetchRoomChangeRequestsForBuilding(null),
+      fetchUnits(null).catch(() => [] as UnitRowWithBuilding[]),
+      fetchBedsForBuilding(null).catch(() => [] as BedRowEnriched[]),
+    ])
+      .then(([rows, unitRows, bedRows]) => {
         if (!cancelled) setRequests(rows);
+        if (!cancelled) setUnits(unitRows);
+        if (!cancelled) setBeds(bedRows);
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
@@ -38,11 +42,10 @@ export default function AdminRoomRequests() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, []);
 
   const reload = async () => {
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-    const rows = await fetchRoomChangeRequestsForBuilding(buildingId);
+    const rows = await fetchRoomChangeRequestsForBuilding(null);
     setRequests(rows);
   };
 
@@ -54,6 +57,15 @@ export default function AdminRoomRequests() {
       toast.error(err instanceof Error ? err.message : String(err));
     }
   };
+
+  const unitsById = useMemo(
+    () => new Map(units.map((unit) => [unit.id, unit])),
+    [units],
+  );
+  const bedsById = useMemo(
+    () => new Map(beds.map((bed) => [bed.id, bed])),
+    [beds],
+  );
 
   const stats = useMemo(
     () => ({
@@ -76,7 +88,7 @@ export default function AdminRoomRequests() {
     }
   };
 
-  if (buildingLoading || (loading && requests.length === 0)) {
+  if (loading && requests.length === 0) {
     return <div className="text-gray-600">Loading…</div>;
   }
 
@@ -85,7 +97,7 @@ export default function AdminRoomRequests() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 break-words">
             Room Change Requests
@@ -131,67 +143,79 @@ export default function AdminRoomRequests() {
               No room change requests yet.
             </div>
           ) : (
-            requests.map((r) => (
-              <div
-                key={r.id}
-                className="border border-gray-200 rounded-lg p-4 min-w-0"
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <h3 className="text-base sm:text-lg font-bold text-gray-800 break-words">
-                        {r.student_name}
-                      </h3>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${getStatusColor(
-                          r.status,
-                        )}`}
-                      >
-                        {r.status}
-                      </span>
-                      {isAllBuildings && (
-                        <BuildingTag shortName={r.building_short_name} />
-                      )}
+            requests.map((r) => {
+              const currentBed = r.current_bed_id
+                ? bedsById.get(r.current_bed_id)
+                : null;
+              const requestedUnit = r.requested_unit_id
+                ? unitsById.get(r.requested_unit_id)
+                : null;
+              return (
+                <div
+                  key={r.id}
+                  className="border border-gray-200 rounded-lg p-4 min-w-0"
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <h3 className="text-base sm:text-lg font-bold text-gray-800 break-words">
+                          {r.student_name}
+                        </h3>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${getStatusColor(
+                            r.status,
+                          )}`}
+                        >
+                          {r.status}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-sm text-gray-600 break-words">
+                          <span className="font-medium">Current room:</span>{' '}
+                          {currentBed?.unit_label ??
+                            (r.current_bed_id ? `#${r.current_bed_id}` : '—')}
+                        </p>
+                        <p className="text-sm text-gray-600 break-words">
+                          <span className="font-medium">Current bed:</span>{' '}
+                          {currentBed?.label ??
+                            (r.current_bed_id ? `#${r.current_bed_id}` : '—')}
+                        </p>
+                        <p className="text-sm text-gray-600 break-words">
+                          <span className="font-medium">Requested room:</span>{' '}
+                          {requestedUnit?.label ??
+                            (r.requested_unit_id ? `#${r.requested_unit_id}` : '—')}
+                        </p>
+                        <p className="text-sm text-gray-600 break-words whitespace-pre-line">
+                          <span className="font-medium">Reason:</span> {r.reason}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          Requested on{' '}
+                          {new Date(r.created_at).toLocaleDateString('en-IN')}
+                        </p>
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <p className="text-sm text-gray-600 break-words">
-                        <span className="font-medium">Current bed:</span>{' '}
-                        {r.current_bed_id ? `#${r.current_bed_id}` : '—'}
-                      </p>
-                      <p className="text-sm text-gray-600 break-words">
-                        <span className="font-medium">Requested unit:</span>{' '}
-                        {r.requested_unit_id ? `#${r.requested_unit_id}` : '—'}
-                      </p>
-                      <p className="text-sm text-gray-600 break-words whitespace-pre-line">
-                        <span className="font-medium">Reason:</span> {r.reason}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        Requested on{' '}
-                        {new Date(r.created_at).toLocaleDateString('en-IN')}
-                      </p>
-                    </div>
+                    {r.status === 'Pending' && (
+                      <div className="flex flex-wrap gap-2 sm:flex-shrink-0">
+                        <button
+                          onClick={() => handleStatusUpdate(r.id, 'Approved')}
+                          className="flex items-center gap-1 px-3 py-1.5 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 text-xs font-medium whitespace-nowrap"
+                        >
+                          <CheckCircle className="w-4 h-4" />
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => handleStatusUpdate(r.id, 'Rejected')}
+                          className="flex items-center gap-1 px-3 py-1.5 bg-red-600 text-white rounded-md hover:bg-red-700 text-xs font-medium whitespace-nowrap"
+                        >
+                          <XCircle className="w-4 h-4" />
+                          Reject
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  {r.status === 'Pending' && (
-                    <div className="flex flex-wrap gap-2 sm:flex-shrink-0">
-                      <button
-                        onClick={() => handleStatusUpdate(r.id, 'Approved')}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 text-xs font-medium whitespace-nowrap"
-                      >
-                        <CheckCircle className="w-4 h-4" />
-                        Approve
-                      </button>
-                      <button
-                        onClick={() => handleStatusUpdate(r.id, 'Rejected')}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-red-600 text-white rounded-md hover:bg-red-700 text-xs font-medium whitespace-nowrap"
-                      >
-                        <XCircle className="w-4 h-4" />
-                        Reject
-                      </button>
-                    </div>
-                  )}
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>

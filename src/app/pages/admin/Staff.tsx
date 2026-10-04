@@ -102,7 +102,7 @@ export default function AdminStaff() {
       return;
     }
     if (form.role === 'building_staff' && !form.assigned_building_id) {
-      toast.error('Pick a building for building staff.');
+      toast.error('Pick an accommodation section for staff.');
       return;
     }
     setSubmitting(true);
@@ -124,7 +124,7 @@ export default function AdminStaff() {
       const res = data as { ok?: boolean; error?: string };
       if (!res?.ok) throw new Error(res?.error ?? 'Provisioning failed');
       toast.success(
-        `${form.role === 'super' ? 'Super admin' : 'Building staff'} added: ${form.email}`,
+        `${form.role === 'super' ? 'Super admin' : 'Staff'} added: ${form.email}`,
       );
       setShowForm(false);
       setForm(EMPTY_FORM);
@@ -216,9 +216,9 @@ export default function AdminStaff() {
           </p>
           <h1 className="text-3xl font-bold text-gray-800">Staff &amp; Access</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Create building-scoped staff accounts and manage their access.
-            Super admins see everything; building staff are locked to their
-            assigned building.
+            Create section-scoped staff accounts and manage their access.
+            Super admins see everything; staff are locked to their assigned
+            accommodation section.
           </p>
         </div>
         <button
@@ -243,7 +243,7 @@ export default function AdminStaff() {
               <th className="py-3 px-4 font-medium">Name</th>
               <th className="py-3 px-4 font-medium">Email / Login</th>
               <th className="py-3 px-4 font-medium">Role</th>
-              <th className="py-3 px-4 font-medium">Building</th>
+              <th className="py-3 px-4 font-medium">Access scope</th>
               <th className="py-3 px-4 font-medium">Status</th>
               <th className="py-3 px-4 font-medium">Actions</th>
             </tr>
@@ -284,7 +284,9 @@ export default function AdminStaff() {
                     )}
                   </td>
                   <td className="py-3 px-4 text-gray-700">
-                    {a.assigned_building_short_name ?? '— all —'}
+                    {a.assigned_building_id == null
+                      ? 'PG Property'
+                      : getSectionLabel(a.assigned_building_id, buildings)}
                   </td>
                   <td className="py-3 px-4">
                     <span
@@ -435,7 +437,7 @@ export default function AdminStaff() {
                 </select>
               </Row>
               {form.role === 'building_staff' && (
-                <Row label="Assigned building" required>
+                <Row label="Assigned accommodation section" required>
                   <select
                     value={form.assigned_building_id ?? ''}
                     onChange={(e) =>
@@ -449,10 +451,10 @@ export default function AdminStaff() {
                     className={INPUT}
                     required
                   >
-                    <option value="">Pick a building</option>
-                    {buildings.map((b) => (
+                    <option value="">Pick an accommodation section</option>
+                    {buildings.map((b, index) => (
                       <option key={b.id} value={b.id}>
-                        {b.short_name} — {b.name}
+                        Section {index + 1}
                       </option>
                     ))}
                   </select>
@@ -509,7 +511,10 @@ export default function AdminStaff() {
                   {resettingFor.username} ·{' '}
                   {resettingFor.role === 'super'
                     ? 'Super admin'
-                    : `Staff @ ${resettingFor.assigned_building_short_name ?? '—'}`}
+                    : `Staff @ ${getSectionLabel(
+                        resettingFor.assigned_building_id,
+                        buildings,
+                      )}`}
                 </p>
               </div>
               <button
@@ -569,6 +574,15 @@ export default function AdminStaff() {
       )}
     </div>
   );
+}
+
+function getSectionLabel(
+  buildingId: number | null,
+  buildings: Array<{ id: number }>,
+) {
+  if (buildingId == null) return 'PG Property';
+  const index = buildings.findIndex((building) => building.id === buildingId);
+  return index >= 0 ? `Section ${index + 1}` : 'Accommodation section';
 }
 
 const INPUT =

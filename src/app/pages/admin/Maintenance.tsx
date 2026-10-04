@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Wrench, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import BuildingTag from '../../components/BuildingTag';
-import { useBuilding } from '../../lib/BuildingContext';
 import {
   fetchMaintenance,
   createMaintenance,
@@ -11,7 +9,6 @@ import {
 } from '../../data/maintenance';
 
 interface FormState {
-  building_id: number | null;
   description: string;
   cost: string;
   performed_on: string;
@@ -21,13 +18,6 @@ interface FormState {
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
 export default function AdminMaintenance() {
-  const {
-    current,
-    isAllBuildings,
-    buildings,
-    loading: buildingLoading,
-  } = useBuilding();
-
   const [items, setItems] = useState<MaintenanceRowEnriched[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +25,6 @@ export default function AdminMaintenance() {
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState<FormState>({
-    building_id: null,
     description: '',
     cost: '',
     performed_on: todayISO(),
@@ -43,14 +32,11 @@ export default function AdminMaintenance() {
   });
 
   useEffect(() => {
-    if (buildingLoading) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
-    fetchMaintenance(buildingId)
+    fetchMaintenance(null)
       .then((rows) => {
         if (!cancelled) setItems(rows);
       })
@@ -64,19 +50,15 @@ export default function AdminMaintenance() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, []);
 
   const reload = async () => {
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-    const rows = await fetchMaintenance(buildingId);
+    const rows = await fetchMaintenance(null);
     setItems(rows);
   };
 
   const openCreate = () => {
     setFormData({
-      building_id: isAllBuildings
-        ? buildings[0]?.id ?? null
-        : current?.id ?? null,
       description: '',
       cost: '',
       performed_on: todayISO(),
@@ -87,10 +69,6 @@ export default function AdminMaintenance() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.building_id) {
-      toast.error('Please pick a building');
-      return;
-    }
     const cost = Number(formData.cost);
     if (!(cost > 0)) {
       toast.error('Cost must be greater than 0');
@@ -99,7 +77,7 @@ export default function AdminMaintenance() {
     setSubmitting(true);
     try {
       await createMaintenance({
-        building_id: formData.building_id,
+        building_id: null,
         description: formData.description,
         cost,
         performed_on: formData.performed_on,
@@ -107,7 +85,6 @@ export default function AdminMaintenance() {
       });
       setShowForm(false);
       setFormData({
-        building_id: formData.building_id,
         description: '',
         cost: '',
         performed_on: todayISO(),
@@ -145,7 +122,7 @@ export default function AdminMaintenance() {
     return { total, thisMonth, count: items.length };
   }, [items]);
 
-  if (buildingLoading || (loading && items.length === 0)) {
+  if (loading && items.length === 0) {
     return <div className="text-gray-600">Loading…</div>;
   }
 
@@ -154,7 +131,7 @@ export default function AdminMaintenance() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 break-words">
             Maintenance Expenses
@@ -201,29 +178,6 @@ export default function AdminMaintenance() {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
           <h2 className="text-xl font-bold text-gray-800 mb-4">Add maintenance expense</h2>
           <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Building <span className="text-red-600">*</span>
-              </label>
-              <select
-                value={formData.building_id ?? ''}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    building_id: e.target.value ? Number(e.target.value) : null,
-                  })
-                }
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#B85138]"
-                required
-              >
-                <option value="">Select a building</option>
-                {buildings.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.short_name} — {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="col-span-2">
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Description <span className="text-red-600">*</span>
@@ -327,12 +281,7 @@ export default function AdminMaintenance() {
                       {new Date(m.performed_on).toLocaleDateString()}
                     </td>
                     <td className="py-3 px-4 text-sm text-gray-700">
-                      <div className="flex items-center gap-2">
-                        <span>{m.description}</span>
-                        {isAllBuildings && (
-                          <BuildingTag shortName={m.building_short_name} />
-                        )}
-                      </div>
+                      {m.description}
                     </td>
                     <td className="py-3 px-4 text-sm font-medium text-gray-800">
                       ₹{Number(m.cost).toLocaleString('en-IN')}

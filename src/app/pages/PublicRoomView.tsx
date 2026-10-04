@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Building, Users, BedDouble } from 'lucide-react';
 import { fetchBuildings, type BuildingRow } from '../data/buildings';
-import { fetchLeafUnits, type UnitRowWithBuilding } from '../data/units';
+import { fetchPublicLeafUnits, type UnitRowWithBuilding } from '../data/units';
 
 interface BuildingBlock {
   building: BuildingRow;
@@ -23,7 +23,7 @@ export default function PublicRoomView() {
         setLoading(true);
         const [buildings, units] = await Promise.all([
           fetchBuildings(),
-          fetchLeafUnits(null),
+          fetchPublicLeafUnits(),
         ]);
         if (cancelled) return;
         const grouped: BuildingBlock[] = buildings.map((b) => {

@@ -13,8 +13,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import BuildingTag from '../../components/BuildingTag';
-import { useBuilding, type BuildingRow } from '../../lib/BuildingContext';
+import { useBuilding } from '../../lib/BuildingContext';
 import {
   fetchVisitorsForBuilding,
   createWalkInVisitor,
@@ -70,8 +69,7 @@ function bucket(v: VisitorRowEnriched): StatusFilter {
 }
 
 export default function AdminVisitors() {
-  const { current, isAllBuildings, buildings, loading: buildingLoading } =
-    useBuilding();
+  const { buildings } = useBuilding();
   const [visitors, setVisitors] = useState<VisitorRowEnriched[]>([]);
   const [students, setStudents] = useState<StudentRowWithBuilding[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,10 +92,9 @@ export default function AdminVisitors() {
     setError(null);
     setTableMissing(false);
     try {
-      const buildingId = isAllBuildings ? null : current?.id ?? null;
       const [v, s] = await Promise.all([
-        fetchVisitorsForBuilding(buildingId),
-        fetchStudents(buildingId).catch(() => []),
+        fetchVisitorsForBuilding(null),
+        fetchStudents(null).catch(() => []),
       ]);
       setVisitors(v);
       setStudents(s);
@@ -113,10 +110,9 @@ export default function AdminVisitors() {
   };
 
   useEffect(() => {
-    if (buildingLoading) return;
     reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, []);
 
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -149,7 +145,7 @@ export default function AdminVisitors() {
   const handleWalkIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.building_id) {
-      toast.error('Pick a building.');
+      toast.error('No accommodation data available.');
       return;
     }
     if (!form.visitor_name) {
@@ -238,12 +234,9 @@ export default function AdminVisitors() {
     }
   };
 
-  const eligibleStudents = useMemo(() => {
-    if (!form.building_id) return students;
-    return students.filter((s) => s.building_id === form.building_id);
-  }, [students, form.building_id]);
+  const eligibleStudents = useMemo(() => students, [students]);
 
-  if (buildingLoading || (loading && visitors.length === 0)) {
+  if (loading && visitors.length === 0) {
     return <div className="text-gray-600">Loading…</div>;
   }
 
@@ -263,7 +256,7 @@ export default function AdminVisitors() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 break-words">
             Visitors
@@ -275,10 +268,7 @@ export default function AdminVisitors() {
         </div>
         <button
           onClick={() => {
-            const defaultBuildingId = isAllBuildings
-              ? buildings[0]?.id ?? null
-              : current?.id ?? null;
-            setForm({ ...EMPTY_WALKIN, building_id: defaultBuildingId });
+            setForm({ ...EMPTY_WALKIN, building_id: buildings[0]?.id ?? null });
             setShowWalkIn(true);
           }}
           className="self-start sm:self-auto flex items-center gap-2 px-4 py-2 bg-[#B85138] text-white rounded-lg hover:bg-[#92402C] shadow-sm font-medium text-sm whitespace-nowrap"
@@ -351,7 +341,6 @@ export default function AdminVisitors() {
             <VisitorCard
               key={v.id}
               v={v}
-              showBuildingTag={isAllBuildings}
               onApprove={() => handleApprove(v)}
               onReject={() => {
                 setRejecting(v);
@@ -392,29 +381,6 @@ export default function AdminVisitors() {
             </div>
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Field label="Building" required>
-                  <select
-                    value={form.building_id ?? ''}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        building_id: e.target.value
-                          ? Number(e.target.value)
-                          : null,
-                        student_id: null,
-                      })
-                    }
-                    className={INPUT}
-                    required
-                  >
-                    <option value="">Pick a building</option>
-                    {buildings.map((b: BuildingRow) => (
-                      <option key={b.id} value={b.id}>
-                        {b.short_name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
                 <Field label="Visiting student" hint="optional">
                   <select
                     value={form.student_id ?? ''}
@@ -583,7 +549,6 @@ export default function AdminVisitors() {
 
 function VisitorCard({
   v,
-  showBuildingTag,
   onApprove,
   onReject,
   onMarkEntry,
@@ -591,7 +556,6 @@ function VisitorCard({
   onDelete,
 }: {
   v: VisitorRowEnriched;
-  showBuildingTag: boolean;
   onApprove: () => void;
   onReject: () => void;
   onMarkEntry: () => void;
@@ -625,9 +589,7 @@ function VisitorCard({
           >
             {badge.l}
           </span>
-          {showBuildingTag && (
-            <BuildingTag shortName={v.building_short_name} />
-          )}
+
           {v.relation && (
             <span className="text-[10px] uppercase tracking-wide text-gray-500 font-semibold">
               {v.relation}

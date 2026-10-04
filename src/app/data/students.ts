@@ -125,6 +125,28 @@ export async function uploadAadhaarImage(file: File): Promise<string> {
     upsert: false,
   });
   if (error) throw pgError(error, 'uploadAadhaarImage');
-  const { data } = supabase.storage.from('aadhaar').getPublicUrl(path);
-  return data.publicUrl;
+  return path;
+}
+
+function aadhaarStoragePath(value: string): string | null {
+  const markers = [
+    '/storage/v1/object/public/aadhaar/',
+    '/storage/v1/object/sign/aadhaar/',
+  ];
+  const marker = markers.find((candidate) => value.includes(candidate));
+  if (!marker) return value || null;
+  const path = value.split(marker)[1]?.split('?')[0] ?? '';
+  return path ? decodeURIComponent(path) : null;
+}
+
+export async function getAadhaarSignedUrl(
+  value: string | null,
+): Promise<string | null> {
+  const path = value ? aadhaarStoragePath(value) : null;
+  if (!path) return null;
+  const { data, error } = await supabase.storage
+    .from('aadhaar')
+    .createSignedUrl(path, 300);
+  if (error) throw pgError(error, 'getAadhaarSignedUrl');
+  return data.signedUrl;
 }

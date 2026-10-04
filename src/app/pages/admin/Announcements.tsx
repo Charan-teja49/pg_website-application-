@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus, Edit, Trash2, Bell } from 'lucide-react';
 import { toast } from 'sonner';
-import BuildingTag from '../../components/BuildingTag';
-import { useBuilding } from '../../lib/BuildingContext';
 import {
   fetchAnnouncements,
   createAnnouncement,
@@ -12,22 +10,12 @@ import {
   type AnnouncementRowEnriched,
 } from '../../data/announcements';
 
-type Scope = 'global' | number;
-
 interface FormState {
   title: string;
   message: string;
-  scope: Scope;
 }
 
 export default function AdminAnnouncements() {
-  const {
-    current,
-    isAllBuildings,
-    buildings,
-    loading: buildingLoading,
-  } = useBuilding();
-
   const [announcements, setAnnouncements] = useState<AnnouncementRowEnriched[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,18 +26,14 @@ export default function AdminAnnouncements() {
   const [formData, setFormData] = useState<FormState>({
     title: '',
     message: '',
-    scope: 'global',
   });
 
   useEffect(() => {
-    if (buildingLoading) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-
-    fetchAnnouncements(buildingId)
+    fetchAnnouncements(null)
       .then((rows) => {
         if (!cancelled) setAnnouncements(rows);
       })
@@ -63,11 +47,10 @@ export default function AdminAnnouncements() {
     return () => {
       cancelled = true;
     };
-  }, [buildingLoading, isAllBuildings, current?.id]);
+  }, []);
 
   const reload = async () => {
-    const buildingId = isAllBuildings ? null : current?.id ?? null;
-    const rows = await fetchAnnouncements(buildingId);
+    const rows = await fetchAnnouncements(null);
     setAnnouncements(rows);
   };
 
@@ -75,7 +58,6 @@ export default function AdminAnnouncements() {
     setFormData({
       title: '',
       message: '',
-      scope: isAllBuildings ? 'global' : current?.id ?? 'global',
     });
     setEditing(null);
   };
@@ -90,7 +72,6 @@ export default function AdminAnnouncements() {
     setFormData({
       title: a.title,
       message: a.message,
-      scope: a.building_id === null ? 'global' : a.building_id,
     });
     setShowForm(true);
   };
@@ -99,16 +80,15 @@ export default function AdminAnnouncements() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const building_id = formData.scope === 'global' ? null : Number(formData.scope);
       if (editing) {
         await updateAnnouncement(editing.id, {
           title: formData.title,
           message: formData.message,
-          building_id,
+          building_id: null,
         });
       } else {
         await createAnnouncement({
-          building_id,
+          building_id: null,
           title: formData.title,
           message: formData.message,
         });
@@ -133,7 +113,7 @@ export default function AdminAnnouncements() {
     }
   };
 
-  if (buildingLoading || (loading && announcements.length === 0)) {
+  if (loading && announcements.length === 0) {
     return <div className="text-gray-600">Loading…</div>;
   }
 
@@ -142,7 +122,7 @@ export default function AdminAnnouncements() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 break-words">
             Announcements
@@ -169,30 +149,6 @@ export default function AdminAnnouncements() {
             {editing ? 'Edit Announcement' : 'Create Announcement'}
           </h2>
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Scope <span className="text-red-600">*</span>
-              </label>
-              <select
-                value={formData.scope === 'global' ? 'global' : String(formData.scope)}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    scope:
-                      e.target.value === 'global' ? 'global' : Number(e.target.value),
-                  })
-                }
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#B85138]"
-              >
-                <option value="global">Global (every building)</option>
-                {buildings.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.short_name} — {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Title
@@ -262,13 +218,6 @@ export default function AdminAnnouncements() {
                     <h3 className="text-lg sm:text-xl font-bold text-gray-800 break-words">
                       {a.title}
                     </h3>
-                    {a.building_id === null ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-gray-100 text-gray-700 border border-gray-200">
-                        Global
-                      </span>
-                    ) : (
-                      <BuildingTag shortName={a.building_short_name} />
-                    )}
                   </div>
                   <p className="text-sm sm:text-base text-gray-600 mb-3 break-words whitespace-pre-line">
                     {a.message}

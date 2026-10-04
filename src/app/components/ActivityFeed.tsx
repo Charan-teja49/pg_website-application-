@@ -7,7 +7,6 @@ import {
   Clock,
 } from 'lucide-react';
 import { fetchRecentActivity, type ActivityItem } from '../data/activity';
-import BuildingTag from './BuildingTag';
 
 const KIND_ICON: Record<
   ActivityItem['kind'],
@@ -50,12 +49,10 @@ function timeAgo(iso: string): string {
 }
 
 export default function ActivityFeed({
-  buildingId,
-  showBuildingTag = false,
+  buildingId = null,
   limit = 8,
 }: {
-  buildingId: number | null;
-  showBuildingTag?: boolean;
+  buildingId?: number | null;
   limit?: number;
 }) {
   const [items, setItems] = useState<ActivityItem[]>([]);
@@ -128,9 +125,6 @@ export default function ActivityFeed({
                     <p className="text-sm font-medium text-gray-800 truncate">
                       {item.title}
                     </p>
-                    {showBuildingTag && (
-                      <BuildingTag shortName={item.building_short_name} />
-                    )}
                   </div>
                   <p className="text-xs text-gray-500 truncate">
                     {item.subtitle}

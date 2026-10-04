@@ -63,6 +63,15 @@ function AdminLayoutInner({ user }: { user: AppUser }) {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (
+      user.role === 'building_staff' &&
+      (location.pathname === '/admin/settings' || location.pathname === '/admin/staff')
+    ) {
+      navigate('/admin');
+    }
+  }, [location.pathname, navigate, user.role]);
+
+  useEffect(() => {
     let mounted = true;
     (async () => {
       const s = await getSession();

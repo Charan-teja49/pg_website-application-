@@ -5,9 +5,7 @@ import { getCurrentUser, type AppUser } from '../../lib/auth';
 import { getStudent, type StudentRow } from '../../data/students';
 import {
   getFeeStructure,
-  upsertFeeStructure,
   type FeeStructureRow,
-  type PaymentPlan,
 } from '../../data/fees';
 import { fetchBuildings, type BuildingRow } from '../../data/buildings';
 import {
@@ -26,8 +24,6 @@ export default function StudentRentDetails() {
   const [fee, setFee] = useState<FeeStructureRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [savingPlan, setSavingPlan] = useState(false);
-  const [planError, setPlanError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,27 +75,6 @@ export default function StudentRentDetails() {
   const buildingConfig = buildingCode ? BUILDINGS[buildingCode] : null;
   const semesterAvailable = buildingConfig?.fee.semester_split ?? false;
 
-  const switchPlan = async (newPlan: PaymentPlan) => {
-    if (!student || !buildingConfig) return;
-    if (fee?.payment_plan === newPlan) return;
-    setSavingPlan(true);
-    setPlanError(null);
-    try {
-      const updated = await upsertFeeStructure({
-        student_id: student.id,
-        payment_plan: newPlan,
-        yearly_fee: buildingConfig.fee.yearly_fee,
-        electricity_fee: buildingConfig.fee.electricity_fee,
-        non_refundable_fee: buildingConfig.fee.non_refundable_fee,
-      });
-      setFee(updated);
-    } catch (e) {
-      setPlanError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSavingPlan(false);
-    }
-  };
-
   if (loading) {
     return <div className="text-gray-600">Loading…</div>;
   }
@@ -122,9 +97,6 @@ export default function StudentRentDetails() {
             <div className="w-16 h-16 bg-[#FBE6DD] rounded-lg flex items-center justify-center">
               <Home className="w-8 h-8 text-[#B85138]" />
             </div>
-            <span className="px-3 py-1 bg-[#FBE6DD] text-[#B85138] rounded-full text-sm font-medium">
-              {building?.short_name ?? '—'}
-            </span>
           </div>
           <h2 className="text-xl font-bold text-gray-800 mb-2">Your Room</h2>
           {bed ? (
@@ -211,91 +183,27 @@ export default function StudentRentDetails() {
         </div>
       </div>
 
-      {/* Plan toggle */}
+      {/* Plan information */}
       {buildingConfig && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-xl font-bold text-gray-800">Payment Plan</h2>
-            {savingPlan && (
-              <span className="text-xs text-gray-500">Saving…</span>
-            )}
           </div>
           <p className="text-sm text-gray-600 mb-4">
-            Choose how you'd like to pay your fees. The numbers below are
-            pulled from the building's fee config.
+            Your payment plan is managed by the warden. The numbers below are
+            pulled from your accommodation fee configuration.
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <PlanOption
-              label="Yearly"
-              active={fee?.payment_plan === 'Yearly'}
-              disabled={savingPlan}
-              onClick={() => switchPlan('Yearly')}
-              description={`Pay ₹${(
-                buildingConfig.fee.yearly_fee +
-                buildingConfig.fee.electricity_fee +
-                buildingConfig.fee.non_refundable_fee
-              ).toLocaleString('en-IN')} once for the year.`}
-            />
-            <PlanOption
-              label="Semester"
-              active={fee?.payment_plan === 'Semester'}
-              disabled={savingPlan || !semesterAvailable}
-              onClick={() => switchPlan('Semester')}
-              description={
-                semesterAvailable
-                  ? `Split yearly fee into 2 instalments of ₹${(
-                      buildingConfig.fee.yearly_fee / 2
-                    ).toLocaleString('en-IN')}. Electricity + non-refundable due upfront.`
-                  : 'Not available for this building.'
-              }
-            />
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700">
+            Current plan: <span className="font-semibold">{fee?.payment_plan ?? 'Not set'}</span>
+            {!semesterAvailable && fee?.payment_plan !== 'Semester' && (
+              <span className="block text-xs text-gray-500 mt-1">
+                Semester payments are not available for this accommodation.
+              </span>
+            )}
           </div>
-
-          {planError && (
-            <div className="mt-4 text-red-700 bg-red-50 border border-red-200 p-3 rounded-lg text-sm">
-              {planError}
-            </div>
-          )}
         </div>
       )}
     </div>
-  );
-}
-
-function PlanOption({
-  label,
-  active,
-  disabled,
-  onClick,
-  description,
-}: {
-  label: string;
-  active: boolean;
-  disabled: boolean;
-  onClick: () => void;
-  description: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`text-left p-4 rounded-lg border-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-        active
-          ? 'border-[#0F766E] bg-[#CCFBF1]'
-          : 'border-gray-200 bg-white hover:border-[#0F766E]'
-      }`}
-    >
-      <div className="flex items-center justify-between mb-1">
-        <span className="font-bold text-gray-800">{label}</span>
-        {active && (
-          <span className="text-xs px-2 py-0.5 rounded-full bg-[#0F766E] text-white">
-            Current
-          </span>
-        )}
-      </div>
-      <p className="text-sm text-gray-600">{description}</p>
-    </button>
   );
 }

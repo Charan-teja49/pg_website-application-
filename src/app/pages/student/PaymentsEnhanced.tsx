@@ -140,7 +140,7 @@ export default function StudentPayments() {
               </p>
             </div>
             <p className="text-sm text-gray-600">
-              Hand cash to the warden, or transfer to the building's account.
+              Hand cash to the warden, or transfer to the property account.
               The warden will record the payment against your account — it
               will then show up in your payment history below.
             </p>

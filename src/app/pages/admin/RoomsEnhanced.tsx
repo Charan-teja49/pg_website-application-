@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Building, Users, Plus, Trash2, UserPlus, UserMinus, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import BuildingTag from '../../components/BuildingTag';
 import { useBuilding } from '../../lib/BuildingContext';
 import {
   fetchLeafUnits,
@@ -188,8 +187,7 @@ export default function RoomsEnhanced() {
       if (!term) return true;
       return (
         u.label.toLowerCase().includes(term) ||
-        u.type.toLowerCase().includes(term) ||
-        (u.building_short_name ?? '').toLowerCase().includes(term)
+        u.type.toLowerCase().includes(term)
       );
     });
   }, [units, unitSearch, vacancyFilter]);
@@ -244,7 +242,7 @@ export default function RoomsEnhanced() {
               type="text"
               value={unitSearch}
               onChange={(e) => setUnitSearch(e.target.value)}
-              placeholder="Search units (e.g. F-007, S-1A, Villa-2)…"
+              placeholder="Search by room number or type…"
               className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#B85138]"
             />
           </div>
@@ -295,7 +293,6 @@ export default function RoomsEnhanced() {
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-bold text-gray-800">{u.label}</p>
-                          <BuildingTag shortName={u.building_short_name} />
                           <span className="text-xs uppercase tracking-wide text-gray-500">
                             {u.type}
                           </span>
@@ -416,14 +413,12 @@ export default function RoomsEnhanced() {
               </div>
               <p className="text-sm text-gray-600">
                 {assigning.unit.label}
-                {assigning.unit.building_short_name &&
-                  ` — ${assigning.unit.building_short_name}`}
               </p>
             </div>
             <div className="flex-1 overflow-y-auto p-6 space-y-2">
               {availableStudents.length === 0 ? (
                 <p className="text-gray-500 text-center py-4 text-sm">
-                  No unassigned students in this building.
+                  No unassigned students in this section.
                 </p>
               ) : (
                 availableStudents.map((s) => (

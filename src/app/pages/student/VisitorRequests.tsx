@@ -128,7 +128,7 @@ export default function StudentVisitorRequests() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !user.buildingId) {
-      toast.error('No building assigned to your account.');
+      toast.error('No accommodation assigned to your account.');
       return;
     }
     if (!form.visitor_name.trim()) {

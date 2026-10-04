@@ -114,13 +114,13 @@ export default function AdminAnalytics() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-baseline sm:justify-between mb-6">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-[#B85138] font-semibold mb-1">
-            {isAllBuildings ? 'All Buildings' : current?.short_name ?? '—'}
+            PG Property
           </p>
           <h1 className="text-3xl font-bold text-gray-800">Analytics &amp; Reports</h1>
           <p className="text-sm text-gray-500 mt-1">
             {isAllBuildings
-              ? 'Cross-building financial and occupancy view.'
-              : `Detailed breakdown for ${current?.name ?? 'this building'}.`}
+              ? 'PG-wide financial and occupancy view.'
+              : 'Accommodation section detail.'}
           </p>
         </div>
       </div>
@@ -216,17 +216,19 @@ export default function AdminAnalytics() {
 
       {isAllBuildings && perBuilding && perBuilding.length > 0 && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          <h2 className="text-lg font-bold text-gray-800 mb-4">Revenue by building</h2>
+          <h2 className="text-lg font-bold text-gray-800 mb-4">
+            Revenue by accommodation section
+          </h2>
           <ResponsiveContainer width="100%" height={300}>
             <BarChart
-              data={perBuilding.map((b) => ({
-                short_name: b.short_name,
+              data={perBuilding.map((b, index) => ({
+                section: `Section ${index + 1}`,
                 revenue: b.totalRevenue,
                 pending: b.pendingFeesAmount,
               }))}
             >
               <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="short_name" />
+              <XAxis dataKey="section" />
               <YAxis />
               <Tooltip
                 formatter={(v: number) => `₹${v.toLocaleString('en-IN')}`}
@@ -241,7 +243,7 @@ export default function AdminAnalytics() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-gray-500 border-b border-gray-200">
-                  <th className="py-2 pr-4 font-medium">Building</th>
+                  <th className="py-2 pr-4 font-medium">Section</th>
                   <th className="py-2 pr-4 font-medium">Students</th>
                   <th className="py-2 pr-4 font-medium">Occupancy</th>
                   <th className="py-2 pr-4 font-medium">Revenue</th>
@@ -250,14 +252,14 @@ export default function AdminAnalytics() {
                 </tr>
               </thead>
               <tbody>
-                {perBuilding.map((b) => {
+                {perBuilding.map((b, index) => {
                   const pct = b.totalBeds
                     ? Math.round((b.occupiedBeds / b.totalBeds) * 100)
                     : 0;
                   return (
                     <tr key={b.code} className="border-b border-gray-100 last:border-0">
                       <td className="py-3 pr-4 font-medium text-gray-800">
-                        {b.short_name}
+                        Section {index + 1}
                       </td>
                       <td className="py-3 pr-4 text-gray-700">{b.totalStudents}</td>
                       <td className="py-3 pr-4 text-gray-700">
