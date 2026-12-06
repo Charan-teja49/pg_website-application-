@@ -1,68 +1,13 @@
-// Idempotent one-shot: ensures the `aadhaar` storage bucket exists with
-// the right limits + MIME types. Run once with the service-role key.
-//
-//   $env:SUPABASE_SERVICE_KEY = "ey..."
-//   node scripts/setup-storage.mjs
-
-const SUPABASE_URL =
-  process.env.SUPABASE_URL ?? 'https://nedgpqnytcmfocjwocds.supabase.co';
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
-
-if (!SERVICE_KEY) {
-  console.error('ERROR: SUPABASE_SERVICE_KEY env var required.');
-  process.exit(1);
-}
-
-const HEADERS = {
-  apikey: SERVICE_KEY,
-  Authorization: `Bearer ${SERVICE_KEY}`,
-  'Content-Type': 'application/json',
-};
-
-async function main() {
-  // 1. Does the bucket exist?
-  const listRes = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
-    headers: HEADERS,
-  });
-  const buckets = await listRes.json();
-  const exists = (buckets ?? []).some((b) => b.id === 'aadhaar');
-
-  if (exists) {
-    console.log('✓ Bucket "aadhaar" already exists.');
-  } else {
-    const createRes = await fetch(`${SUPABASE_URL}/storage/v1/bucket`, {
-      method: 'POST',
-      headers: HEADERS,
-      body: JSON.stringify({
-        id: 'aadhaar',
-        name: 'aadhaar',
-        public: true,
-        file_size_limit: 5242880, // 5 MB
-        allowed_mime_types: [
-          'image/png',
-          'image/jpeg',
-          'image/jpg',
-          'image/webp',
-        ],
-      }),
-    });
-    if (!createRes.ok) {
-      console.error(
-        `Failed to create bucket: ${createRes.status} ${await createRes.text()}`,
-      );
-      process.exit(2);
-    }
-    console.log('✓ Bucket "aadhaar" created.');
-  }
-
-  console.log(
-    '\nNext step: paste `supabase/migrations/0007_storage_policies.sql` in\n' +
-      'Supabase SQL Editor and run it. Without those policies, uploads fail with\n' +
-      'RLS-violation errors.',
-  );
-}
-
-main().catch((e) => {
-  console.error('UNHANDLED:', e);
-  process.exit(1);
-});
+import { createClient } from '@supabase/supabase-js';
+const { SUPABASE_URL: url, SUPABASE_SERVICE_KEY: key, PG_EXPECTED_HOST: host } = process.env;
+if (!url || !key || new URL(url).host !== host) throw Error('Set the project URL, expected host and server key.');
+const storage = createClient(url,key,{auth:{persistSession:false}}).storage;
+const options = {public:false,fileSizeLimit:5242880,allowedMimeTypes:['image/jpeg','image/png']};
+const {data:buckets,error} = await storage.listBuckets();
+if(error) throw Error('Bucket inventory unavailable');
+const write = buckets.some(b=>b.id==='aadhaar') ? await storage.updateBucket('aadhaar',options) : await storage.createBucket('aadhaar',options);
+if(write.error) throw Error('Document bucket setup failed');
+const {data:bucket,error:readError} = await storage.getBucket('aadhaar');
+if(readError || bucket.public !== false || Number(bucket.file_size_limit)!==options.fileSizeLimit ||
+ JSON.stringify(bucket.allowed_mime_types?.sort())!==JSON.stringify(options.allowedMimeTypes)) throw Error('Document bucket verification failed');
+console.log('Private document bucket configuration verified.');

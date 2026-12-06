@@ -158,36 +158,12 @@ async function maxBedNumberInUnit(unitId: number): Promise<number> {
   return max;
 }
 
-export async function assignBedToStudent(bedId: number, studentId: number) {
-  const { error: e1 } = await supabase
-    .from('beds')
-    .update({ is_occupied: true, student_id: studentId })
-    .eq('id', bedId);
-  if (e1) throw pgError(e1, 'assignBedToStudent.beds');
-  const { error: e2 } = await supabase
-    .from('students')
-    .update({ bed_id: bedId })
-    .eq('id', studentId);
-  if (e2) throw pgError(e2, 'assignBedToStudent.students');
+export async function placeResident(studentId: number, bed: number | null, expected: number | null,
+  section?: number | null, status?: 'active' | 'inactive') {
+  const { error } = await supabase.rpc('place_resident', { p_student: studentId, p_bed: bed,
+    p_expected: expected, p_section: section ?? null, p_status: status ?? null });
+  if (error) throw pgError(error, 'Placement');
 }
-
-export async function unassignBed(bedId: number) {
-  const { data: bed, error: e1 } = await supabase
-    .from('beds')
-    .select('student_id')
-    .eq('id', bedId)
-    .single();
-  if (e1) throw pgError(e1, 'unassignBed.fetchBed');
-  if (bed?.student_id) {
-    const { error: e2 } = await supabase
-      .from('students')
-      .update({ bed_id: null })
-      .eq('id', bed.student_id);
-    if (e2) throw pgError(e2, 'unassignBed.clearStudent');
-  }
-  const { error: e3 } = await supabase
-    .from('beds')
-    .update({ is_occupied: false, student_id: null })
-    .eq('id', bedId);
-  if (e3) throw pgError(e3, 'unassignBed.clearBed');
+export async function assignBedToStudent(bedId: number, studentId: number) {
+  await placeResident(studentId, bedId, null);
 }

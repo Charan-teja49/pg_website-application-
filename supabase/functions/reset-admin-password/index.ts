@@ -86,6 +86,14 @@ serve(async (req: Request) => {
     if (!target || !target.auth_user_id)
       return json({ error: 'Target admin not found or unlinked' }, 404);
 
+    const { data: owner, error: ownerError } = await admin
+      .from('installation_owner').select('auth_user_id').maybeSingle();
+    if (ownerError) throw ownerError;
+    if (!owner) return json({ error: 'Primary owner assignment required' }, 403);
+    if (owner.auth_user_id === target.auth_user_id) {
+      return json({ error: 'Staff management cannot reset the primary owner password' }, 403);
+    }
+
     // Reset password via Auth Admin API. Keep must_change_password=false.
     const { error: updErr } = await admin.auth.admin.updateUserById(
       target.auth_user_id,

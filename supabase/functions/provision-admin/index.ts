@@ -74,6 +74,11 @@ serve(async (req: Request) => {
       return json({ error: 'Only super admins can provision admins' }, 403);
     }
 
+    const { data: owner, error: ownerError } = await admin
+      .from('installation_owner').select('auth_user_id').maybeSingle();
+    if (ownerError) throw ownerError;
+    if (!owner) return json({ error: 'Primary owner assignment required' }, 403);
+
     // 3. Parse body
     const body = await req.json().catch(() => ({}));
     const name = String(body.name ?? '').trim();
@@ -99,10 +104,9 @@ serve(async (req: Request) => {
       );
     }
 
-    // 4. Create / reset auth user.
+    // 4. Create a new auth user.
     // Admins do NOT get the force-change-on-first-login flag — the super
     // admin is the one setting their password, so it's intentional.
-    let authUserId: string;
     const meta = {
       must_change_password: false,
       name,
@@ -113,79 +117,28 @@ serve(async (req: Request) => {
       await admin.auth.admin.createUser({
         email,
         password,
-        email_confirm: true,
+        email_confirm: false,
         user_metadata: meta,
+        app_metadata: { pg_provision: { kind: 'admin', actor: userData.user.id,
+          name, mobile, role, building: assignedBuildingId } },
       });
 
     if (createErr) {
-      const msg = String(createErr.message ?? '').toLowerCase();
-      const alreadyExists =
-        // @ts-expect-error - status at runtime
-        createErr.status === 422 || /already|exist|registered/.test(msg);
-      if (!alreadyExists) throw createErr;
-      // existing user → reset their password + meta
-      const { data: list, error: listErr } =
-        await admin.auth.admin.listUsers({ perPage: 500 });
-      if (listErr) throw listErr;
-      // @ts-expect-error
-      const existing = list?.users?.find((u: any) => u.email === email);
-      if (!existing) {
-        return json(
-          { error: 'Auth user with that email exists but cannot be found' },
-          500,
-        );
+      if (/already|registered|exist/i.test(createErr.message ?? '')) {
+        return json({ error: 'Cannot provision an existing login' }, 409);
       }
-      const { error: updErr } = await admin.auth.admin.updateUserById(
-        existing.id,
-        { password, user_metadata: meta },
-      );
-      if (updErr) throw updErr;
-      authUserId = existing.id;
-    } else {
-      authUserId = created.user!.id;
+      throw createErr;
     }
+    const authUserId = created.user!.id;
 
-    // 5. Insert / update admins row
-    // Use the email as the unique `username` so they can be referenced
-    // later. Reuse if already linked.
-    const { data: existingAdmin } = await admin
-      .from('admins')
-      .select('id')
-      .eq('auth_user_id', authUserId)
-      .maybeSingle();
+    const { data: insertedAdmin, error: readError } = await admin.from('admins')
+      .select('id').eq('auth_user_id', authUserId).single();
+    if (readError) return json({ error: 'Check the staff list before retrying provisioning' }, 503);
 
-    if (existingAdmin) {
-      const { error: updErr } = await admin
-        .from('admins')
-        .update({
-          username: email,
-          mobile,
-          name,
-          role,
-          assigned_building_id: assignedBuildingId,
-          is_active: true,
-        })
-        .eq('id', existingAdmin.id);
-      if (updErr) throw updErr;
-      return json({ ok: true, updated: true, admin_id: existingAdmin.id });
-    }
-
-    const { data: insertedAdmin, error: insErr } = await admin
-      .from('admins')
-      .insert({
-        auth_user_id: authUserId,
-        username: email,
-        mobile,
-        name,
-        role,
-        assigned_building_id: assignedBuildingId,
-        is_active: true,
-      })
-      .select('id')
-      .single();
-    if (insErr) throw insErr;
-
+    // Sending can be retried via Supabase Auth resend without changing the identity.
+    const { error: deliveryError } = await callerClient.auth.resend({type:'signup',email});
     return json({
+      confirmation_requested: !deliveryError,
       ok: true,
       created: true,
       admin_id: insertedAdmin.id,
@@ -193,7 +146,6 @@ serve(async (req: Request) => {
       email,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return json({ error: message }, 500);
+    return json({ error: 'Staff provisioning failed. Check the assigned section and login.' }, 500);
   }
 });

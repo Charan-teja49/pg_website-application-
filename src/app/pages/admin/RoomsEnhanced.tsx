@@ -11,7 +11,7 @@ import {
   createBed,
   deleteBed,
   assignBedToStudent,
-  unassignBed,
+  placeResident,
   type BedRow,
 } from '../../data/beds';
 import {
@@ -142,7 +142,8 @@ export default function RoomsEnhanced() {
   const handleUnassign = async (unit: UnitRowWithBuilding, bed: BedRow) => {
     if (!confirm('Unassign this student?')) return;
     try {
-      await unassignBed(bed.id);
+      if (!bed.student_id) return;
+      await placeResident(bed.student_id, null, bed.id);
       const refreshed = await fetchBedsForUnit(unit.id);
       setBedsByUnit((prev) => ({ ...prev, [unit.id]: refreshed }));
       await reload();

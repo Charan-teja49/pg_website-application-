@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Upload, X, Image as ImageIcon } from 'lucide-react';
 
 interface FileUploadProps {
@@ -19,6 +19,7 @@ export default function FileUpload({
   required = false,
 }: FileUploadProps) {
   const [preview, setPreview] = useState<string | null>(currentFileUrl || null);
+  useEffect(() => { setPreview(currentFileUrl ?? null); }, [currentFileUrl]);
   const [dragActive, setDragActive] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 

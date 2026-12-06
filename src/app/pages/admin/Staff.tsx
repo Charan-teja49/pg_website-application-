@@ -120,11 +120,14 @@ export default function AdminStaff() {
           },
         },
       );
-      if (invokeErr) throw invokeErr;
+      if (invokeErr) {
+        const body = await invokeErr.context?.json?.().catch(() => null);
+        throw new Error(body?.error ?? invokeErr.message);
+      }
       const res = data as { ok?: boolean; error?: string };
       if (!res?.ok) throw new Error(res?.error ?? 'Provisioning failed');
       toast.success(
-        `${form.role === 'super' ? 'Super admin' : 'Staff'} added: ${form.email}`,
+        `Staff profile created. ${data.confirmation_requested ? 'Ask the recipient to confirm their login email.' : 'Email delivery needs attention. Resend the signup confirmation.'}`,
       );
       setShowForm(false);
       setForm(EMPTY_FORM);
@@ -167,7 +170,10 @@ export default function AdminStaff() {
         'reset-admin-password',
         { body: { admin_id: resettingFor.id, new_password: newPwd } },
       );
-      if (invokeErr) throw invokeErr;
+      if (invokeErr) {
+        const body = await invokeErr.context?.json?.().catch(() => null);
+        throw new Error(body?.error ?? invokeErr.message);
+      }
       const res = data as { ok?: boolean; error?: string };
       if (!res?.ok) throw new Error(res?.error ?? 'Reset failed');
       toast.success(
@@ -222,6 +228,7 @@ export default function AdminStaff() {
           </p>
         </div>
         <button
+          disabled={!admins.some(a => a.owner_status === 'primary') || !!error}
           onClick={() => setShowForm(true)}
           className="flex items-center gap-2 px-4 py-2 bg-[#B85138] text-white rounded-lg hover:bg-[#92402C] shadow-sm font-medium text-sm"
         >
@@ -230,6 +237,9 @@ export default function AdminStaff() {
         </button>
       </div>
 
+      {admins.some(a => a.owner_status === 'unassigned') && (
+        <p role="status">Staff management is paused until the operator assigns the primary owner.</p>
+      )}
       {error && (
         <div className="mb-4 text-red-700 bg-red-50 border border-red-200 p-3 rounded-lg text-sm">
           {error}
@@ -262,6 +272,7 @@ export default function AdminStaff() {
                   className="border-b border-gray-100 last:border-0 hover:bg-gray-50"
                 >
                   <td className="py-3 px-4 text-gray-800 font-medium">
+                    {a.owner_status === 'primary' && <strong className="block">Primary owner</strong>}
                     {a.name ?? '—'}
                     {a.id === me.recordId && (
                       <span className="ml-2 text-[10px] uppercase tracking-wide text-gray-400 font-semibold">
@@ -301,19 +312,21 @@ export default function AdminStaff() {
                   </td>
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-1">
+                      {a.owner_status === 'primary' && <span>Owner access is protected from staff changes.</span>}
                       <button
                         onClick={() => {
                           setResettingFor(a);
                           setNewPwd('');
                         }}
                         className="p-1.5 text-[#B85138] hover:bg-[#FBE6DD] rounded"
+                        disabled={a.owner_status !== 'delegated' || !!error}
                         title="Reset password"
                       >
                         <KeyRound className="w-4 h-4" />
                       </button>
                       <button
                         onClick={() => handleToggleActive(a)}
-                        disabled={a.id === me.recordId}
+                        disabled={a.id === me.recordId || a.owner_status !== 'delegated' || !!error}
                         className="p-1.5 text-gray-500 hover:text-gray-800 hover:bg-gray-100 rounded disabled:opacity-30"
                         title={a.is_active ? 'Disable' : 'Enable'}
                       >
@@ -325,7 +338,7 @@ export default function AdminStaff() {
                       </button>
                       <button
                         onClick={() => handleDelete(a)}
-                        disabled={a.id === me.recordId}
+                        disabled={a.id === me.recordId || a.owner_status !== 'delegated' || !!error}
                         className="p-1.5 text-red-600 hover:bg-red-50 rounded disabled:opacity-30"
                         title="Delete"
                       >
@@ -389,12 +402,12 @@ export default function AdminStaff() {
                   autoComplete="off"
                 />
               </Row>
-              <Row label="Initial password" required hint="8+ chars; staff must reset on first login">
+              <Row label="Initial password" required hint="At least 8 characters. Share privately with this staff member.">
                 <input
                   type="text"
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  placeholder="Pg@Welcome123"
+                  placeholder="Individual password"
                   className={INPUT}
                   required
                   minLength={8}
@@ -462,7 +475,7 @@ export default function AdminStaff() {
               )}
 
               <div className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-lg p-3">
-                The new admin can sign in immediately at <code>/admin/login</code> with the
+                After confirming their login email, the new admin can sign in at <code>/admin/login</code> with the
                 email + password above. The password you set here is final —
                 they will <em>not</em> be prompted to change it (admins are
                 managed by the super admin).
@@ -535,7 +548,7 @@ export default function AdminStaff() {
                   type="text"
                   value={newPwd}
                   onChange={(e) => setNewPwd(e.target.value)}
-                  placeholder="Pg@Welcome123"
+                  placeholder="Individual password"
                   className={INPUT}
                   minLength={8}
                   required

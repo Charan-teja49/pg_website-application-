@@ -37,7 +37,7 @@ export interface StudentRowWithBuilding extends StudentRow {
 
 export type StudentInput = Omit<
   StudentRow,
-  'id' | 'auth_user_id' | 'created_at' | 'updated_at'
+  'id' | 'auth_user_id' | 'created_at' | 'updated_at' | 'aadhaar_image_url' | 'bed_id'
 >;
 
 /** Pass `null` or omit argument for PG-wide student list. Pass numeric ID for building filter. */
@@ -86,11 +86,9 @@ export async function getStudent(id: number): Promise<StudentRow | null> {
   return (data as StudentRow) ?? null;
 }
 
-export async function createStudent(input: StudentInput): Promise<StudentRow> {
+export async function createStudent(input: StudentInput, bed: number | null): Promise<StudentRow> {
   const { data, error } = await supabase
-    .from('students')
-    .insert(input)
-    .select()
+    .rpc('admit_resident', { p_profile: input, p_bed: bed })
     .single();
   if (error) throw pgError(error, 'createStudent');
   return data as StudentRow;
@@ -101,52 +99,13 @@ export async function updateStudent(id: number, patch: Partial<StudentRow>) {
   if (error) throw pgError(error, 'updateStudent');
 }
 
-export async function deleteStudent(id: number) {
-  const { data: student } = await supabase
-    .from('students')
-    .select('bed_id')
-    .eq('id', id)
-    .maybeSingle();
-  if (student?.bed_id) {
-    await supabase
-      .from('beds')
-      .update({ is_occupied: false, student_id: null })
-      .eq('id', student.bed_id);
-  }
-  const { error } = await supabase.from('students').delete().eq('id', id);
-  if (error) throw pgError(error, 'deleteStudent');
-}
-
-export async function uploadAadhaarImage(file: File): Promise<string> {
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const path = `${Date.now()}-${safeName}`;
-  const { error } = await supabase.storage.from('aadhaar').upload(path, file, {
-    contentType: file.type,
-    upsert: false,
+export async function residentDocument(id: number, action: 'upload' | 'remove' | 'view', file?: File) {
+  const { data, error } = await supabase.functions.invoke('resident-document?student=' + id + '&action=' + action, {
+    body: file ?? {}, headers: file ? { 'Content-Type': file.type } : {},
   });
-  if (error) throw pgError(error, 'uploadAadhaarImage');
-  return path;
-}
-
-function aadhaarStoragePath(value: string): string | null {
-  const markers = [
-    '/storage/v1/object/public/aadhaar/',
-    '/storage/v1/object/sign/aadhaar/',
-  ];
-  const marker = markers.find((candidate) => value.includes(candidate));
-  if (!marker) return value || null;
-  const path = value.split(marker)[1]?.split('?')[0] ?? '';
-  return path ? decodeURIComponent(path) : null;
-}
-
-export async function getAadhaarSignedUrl(
-  value: string | null,
-): Promise<string | null> {
-  const path = value ? aadhaarStoragePath(value) : null;
-  if (!path) return null;
-  const { data, error } = await supabase.storage
-    .from('aadhaar')
-    .createSignedUrl(path, 300);
-  if (error) throw pgError(error, 'getAadhaarSignedUrl');
-  return data.signedUrl;
+  if (error) {
+    const detail = await error.context?.json?.().catch(() => null);
+    throw new Error(detail?.error || 'Document request failed. Refresh the profile and try again.');
+  }
+  return (data.url ?? null) as string | null;
 }

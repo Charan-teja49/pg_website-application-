@@ -41,16 +41,11 @@ export default function ChangePasswordModal({
     }
     setSubmitting(true);
     try {
-      // 1. Set new password
-      const { error: pErr } = await supabase.auth.updateUser({
+      const {error} = await supabase.auth.updateUser({
         password: newPwd,
+        data: {must_change_password:false},
       });
-      if (pErr) throw pErr;
-      // 2. Clear the must_change_password flag from user metadata
-      const { error: mErr } = await supabase.auth.updateUser({
-        data: { must_change_password: false },
-      });
-      if (mErr) throw mErr;
+      if (error) throw error;
       onDone();
     } catch (err) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

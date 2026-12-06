@@ -126,6 +126,7 @@ async function fetchStudentRow(authUserId: string) {
   const { data, error } = await supabase
     .from('students')
     .select('id, building_id, name')
+    .eq('status', 'active')
     .eq('auth_user_id', authUserId)
     .maybeSingle();
   if (error) throw error;

@@ -132,6 +132,7 @@ export default function StudentLayout() {
               </Link>
             );
           })}
+          {import.meta.env.VITE_SMS_RECOVERY === 'yes' && <Link to="/student/recovery-mobile" className="block px-4 py-2">Recovery mobile</Link>}
           <button
             onClick={handleLogout}
             className="flex items-center gap-3 px-4 py-3 rounded-lg text-red-600 hover:bg-red-50 w-full mt-4"

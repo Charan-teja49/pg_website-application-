@@ -1,0 +1,28 @@
+project_id = "pg-release-local"
+
+[auth]
+enable_signup = false
+jwt_expiry = 900
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+double_confirm_changes = true
+max_frequency = "1m"
+otp_length = 8
+otp_expiry = 600
+
+[auth.email.template.recovery]
+subject = "Reset your PG portal password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.sms]
+enable_signup = false
+enable_confirmations = true
+max_frequency = "1m"
+
+[auth.rate_limit]
+token_verifications = 10
+
+[functions.recover-access]
+verify_jwt = false

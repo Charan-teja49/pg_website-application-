@@ -7,10 +7,11 @@
 //   node scripts/reset-admin-flag.mjs
 
 const SUPABASE_URL =
-  process.env.SUPABASE_URL ?? 'https://nedgpqnytcmfocjwocds.supabase.co';
+  process.env.SUPABASE_URL;
+if (!SUPABASE_URL || new URL(SUPABASE_URL).host !== process.env.PG_EXPECTED_HOST) throw Error('Set SUPABASE_URL and matching PG_EXPECTED_HOST.');
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
-if (!SERVICE_KEY) {
+if (!SUPABASE_URL || !SERVICE_KEY) {
   console.error('ERROR: SUPABASE_SERVICE_KEY env var required.');
   process.exit(1);
 }
@@ -22,6 +23,10 @@ const H = {
 };
 
 async function main() {
+  const ownerResponse = await fetch(new URL('/rest/v1/installation_owner?select=auth_user_id', SUPABASE_URL), { headers: H });
+  if (!ownerResponse.ok) throw new Error('Owner lookup failed');
+  const owners = await ownerResponse.json();
+  if (owners.length !== 1) throw new Error('Primary owner assignment required');
   const r = await fetch(
     `${SUPABASE_URL}/rest/v1/admins?select=id,name,role,auth_user_id,username&auth_user_id=not.is.null`,
     { headers: H },
@@ -34,6 +39,7 @@ async function main() {
   console.log(`Resetting must_change_password=false for ${admins.length} admin(s):\n`);
 
   for (const a of admins) {
+    if (a.auth_user_id === owners[0].auth_user_id) continue;
     const res = await fetch(
       `${SUPABASE_URL}/auth/v1/admin/users/${a.auth_user_id}`,
       {
@@ -48,19 +54,11 @@ async function main() {
         }),
       },
     );
-    const body = await res.json();
-    if (!res.ok) {
-      console.log(`  FAIL ${a.username}: ${body.msg ?? body.error ?? JSON.stringify(body)}`);
-      continue;
-    }
-    const meta = body.user_metadata ?? {};
-    console.log(
-      `  OK   ${(a.username ?? '').padEnd(30)} role=${(a.role ?? '').padEnd(14)} must_change=${meta.must_change_password}`,
-    );
+    if (!res.ok) throw new Error('Admin metadata update failed');
   }
 }
 
 main().catch((e) => {
-  console.error('UNHANDLED:', e);
+  console.error('Operation failed. Review the project configuration and permissions.');
   process.exit(1);
 });

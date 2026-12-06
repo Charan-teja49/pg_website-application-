@@ -150,7 +150,7 @@ export async function createWalkInVisitor(
 export async function approveVisitor(id: number, note?: string): Promise<void> {
   const patch: Record<string, unknown> = { status: 'Approved' };
   if (note) patch.decision_note = note;
-  const { error } = await supabase.from('visitors').update(patch).eq('id', id);
+  const { error } = await supabase.from('visitors').update(patch).eq('status', 'Pending').eq('id', id).select('id').single();
   if (error) {
     if (isTableMissing(error)) throw new VisitorsTableMissingError();
     throw pgError(error, 'approveVisitor');
@@ -161,8 +161,8 @@ export async function approveVisitor(id: number, note?: string): Promise<void> {
 export async function rejectVisitor(id: number, note: string): Promise<void> {
   const { error } = await supabase
     .from('visitors')
-    .update({ status: 'Rejected', decision_note: note })
-    .eq('id', id);
+    .update({ status: 'Rejected', decision_note: note }).eq('status','Pending')
+    .eq('id', id).select('id').single();
   if (error) {
     if (isTableMissing(error)) throw new VisitorsTableMissingError();
     throw pgError(error, 'rejectVisitor');
@@ -177,7 +177,7 @@ export async function markEntry(
   const { error } = await supabase
     .from('visitors')
     .update({ entered_at: when, status: 'Approved' })
-    .eq('id', id);
+    .eq('id', id).select('id').single();
   if (error) {
     if (isTableMissing(error)) throw new VisitorsTableMissingError();
     throw pgError(error, 'markEntry');
@@ -192,7 +192,7 @@ export async function markExit(
   const { error } = await supabase
     .from('visitors')
     .update({ exited_at: when })
-    .eq('id', id);
+    .eq('id', id).select('id').single();
   if (error) {
     if (isTableMissing(error)) throw new VisitorsTableMissingError();
     throw pgError(error, 'markExit');
@@ -201,7 +201,7 @@ export async function markExit(
 
 /** Student: cancel a Pending request you submitted. */
 export async function cancelVisitorRequest(id: number): Promise<void> {
-  const { error } = await supabase.from('visitors').delete().eq('id', id);
+  const { error } = await supabase.from('visitors').delete().eq('id', id).select('id').single();
   if (error) {
     if (isTableMissing(error)) throw new VisitorsTableMissingError();
     throw pgError(error, 'cancelVisitorRequest');
@@ -209,7 +209,7 @@ export async function cancelVisitorRequest(id: number): Promise<void> {
 }
 
 export async function deleteVisitor(id: number): Promise<void> {
-  const { error } = await supabase.from('visitors').delete().eq('id', id);
+  const { error } = await supabase.from('visitors').delete().eq('id', id).select('id').single();
   if (error) {
     if (isTableMissing(error)) throw new VisitorsTableMissingError();
     throw pgError(error, 'deleteVisitor');

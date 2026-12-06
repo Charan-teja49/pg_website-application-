@@ -6,6 +6,7 @@ import ForgotPasswordStudent from "./pages/ForgotPasswordStudent";
 import ForgotPasswordAdmin from "./pages/ForgotPasswordAdmin";
 import StudentLayout from "./layouts/StudentLayout";
 import AdminLayout from "./layouts/AdminLayout";
+import RecoveryMobile from './pages/student/RecoveryMobile';
 import StudentDashboard from "./pages/student/Dashboard";
 import StudentComplaints from "./pages/student/Complaints";
 import StudentPayments from "./pages/student/PaymentsEnhanced";
@@ -54,6 +55,7 @@ export const router = createBrowserRouter([
     Component: StudentLayout,
     children: [
       { index: true, Component: StudentDashboard },
+      { path: "recovery-mobile", Component: RecoveryMobile },
       { path: "complaints", Component: StudentComplaints },
       { path: "payments", Component: StudentPayments },
       { path: "transactions", Component: StudentTransactionHistory },

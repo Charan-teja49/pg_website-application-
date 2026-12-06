@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { IndianRupee, Filter, Plus, Search, Printer, X } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { getCurrentUser } from '../../lib/auth';
 import PaymentReceipt from '../../components/PaymentReceipt';
 import { useBuilding } from '../../lib/BuildingContext';
 import {
@@ -30,7 +31,6 @@ interface PaymentForm {
   payment_mode: PaymentMode;
   payment_method: PaymentMethod | '';
   payment_date: string;
-  received_by: string;
   transaction_notes: string;
 }
 
@@ -40,7 +40,6 @@ const EMPTY_PAYMENT: PaymentForm = {
   payment_mode: 'Cash',
   payment_method: '',
   payment_date: new Date().toISOString().slice(0, 10),
-  received_by: '',
   transaction_notes: '',
 };
 
@@ -61,6 +60,18 @@ const feeStatusPill = (status: FeePaymentStatus | null): string => {
 
 export default function PaymentsEnhanced() {
   const { loading: buildingLoading } = useBuilding();
+  const [canReverse, setCanReverse] = useState(false);
+  useEffect(() => { getCurrentUser().then(user => setCanReverse(user?.role === 'super')).catch(() => setCanReverse(false)); }, []);
+  const reverse = async (row: PaymentRow) => {
+    const reason = window.prompt('Reason for reversing receipt #' + row.id)?.trim();
+    if (!reason) return;
+    try {
+      await recordPayment({ ...row, amount: -Number(row.amount), payment_date: new Date().toISOString().slice(0, 10),
+        transaction_notes: reason }, crypto.randomUUID(), row.id);
+      await reload();
+      toast.success('Reversal recorded');
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not reverse receipt'); }
+  };
   const [payments, setPayments] = useState<PaymentRowEnriched[]>([]);
   const [students, setStudents] = useState<StudentRowWithBuilding[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,10 +110,7 @@ export default function PaymentsEnhanced() {
   ) => {
     setReceiptLoading(true);
     try {
-      const [student, fee] = await Promise.all([
-        getStudent(p.student_id),
-        getFeeStructure(p.student_id),
-      ]);
+      const student = await getStudent(p.student_id);
       if (!student) {
         toast.error('Could not load student for receipt');
         return;
@@ -114,7 +122,7 @@ export default function PaymentsEnhanced() {
         student_name: student.name,
         student_college_id: student.college_id,
         student_mobile: student.mobile,
-        building_name: 'PG',
+        building_name: enriched?.building_short_name ?? 'PG',
         bed_label: enriched?.bed_label ?? null,
         unit_label: enriched?.unit_label ?? null,
         amount: Number(p.amount),
@@ -123,9 +131,9 @@ export default function PaymentsEnhanced() {
         payment_date: p.payment_date,
         received_by: p.received_by,
         transaction_notes: p.transaction_notes,
-        total_payable: fee ? Number(fee.total_payable) : undefined,
-        total_paid: fee ? Number(fee.total_paid) : undefined,
-        balance_amount: fee ? Number(fee.balance_amount) : undefined,
+        total_payable: p.receipt_payable ?? undefined,
+        total_paid: p.receipt_paid ?? undefined,
+        balance_amount: p.receipt_payable != null && p.receipt_paid != null ? p.receipt_payable - p.receipt_paid : undefined,
       });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -185,7 +193,9 @@ export default function PaymentsEnhanced() {
     setPayments(p);
   };
 
+  const [reference, setReference] = useState('');
   const openCreate = () => {
+    setReference(crypto.randomUUID());
     setPaymentForm(EMPTY_PAYMENT);
     setSelectedFee(null);
     setStudentSearch('');
@@ -218,9 +228,8 @@ export default function PaymentsEnhanced() {
             ? (paymentForm.payment_method as PaymentMethod)
             : null,
         payment_date: paymentForm.payment_date,
-        received_by: paymentForm.received_by,
         transaction_notes: paymentForm.transaction_notes || null,
-      });
+      }, reference);
 
       const fee = await getFeeStructure(paymentForm.student_id);
       const studentName =
@@ -574,8 +583,8 @@ export default function PaymentsEnhanced() {
                     placeholder="Enter amount"
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#B85138]"
                     required
-                    min="1"
-                    step="1"
+                    min="0.01"
+                    step="0.01"
                   />
                   {overpaying && (
                     <p className="mt-1 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
@@ -602,21 +611,6 @@ export default function PaymentsEnhanced() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Received by <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={paymentForm.received_by}
-                  onChange={(e) =>
-                    setPaymentForm({ ...paymentForm, received_by: e.target.value })
-                  }
-                  placeholder="Admin / staff name"
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#B85138]"
-                  required
-                />
-              </div>
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -802,6 +796,9 @@ export default function PaymentsEnhanced() {
                         <Printer className="w-3.5 h-3.5" />
                         Receipt
                       </button>
+                      {canReverse && p.amount > 0 && !payments.some(row => row.reverses_id === p.id) &&
+                        <button className="ml-2 text-xs underline" onClick={() => reverse(p)}>Reverse</button>}
+                      {p.reverses_id && <span className="ml-2 text-xs">Reverses #{p.reverses_id}</span>}
                     </td>
                   </tr>
                 ))

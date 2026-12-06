@@ -63,20 +63,9 @@ export async function upsertFeeStructure(
 ): Promise<FeeStructureRow> {
   const existing = await getFeeStructure(input.student_id);
   if (!existing) return createFeeStructure(input);
-  const total_payable =
-    Number(input.yearly_fee) +
-    Number(input.electricity_fee) +
-    Number(input.non_refundable_fee);
-  const balance_amount = total_payable - Number(existing.total_paid);
-  const payment_status: FeePaymentStatus =
-    balance_amount <= 0
-      ? 'Fully Paid'
-      : Number(existing.total_paid) > 0
-        ? 'Partially Paid'
-        : 'Pending';
   const { data, error } = await supabase
     .from('fee_structures')
-    .update({ ...input, total_payable, balance_amount, payment_status })
+    .update({payment_plan: input.payment_plan, yearly_fee: input.yearly_fee, electricity_fee: input.electricity_fee, non_refundable_fee: input.non_refundable_fee})
     .eq('id', existing.id)
     .select()
     .single();

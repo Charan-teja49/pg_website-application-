@@ -3,23 +3,11 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-export const supabaseConfigured = Boolean(url && anonKey);
+if (!url || !anonKey) throw new Error('Configure the Supabase URL and public key before starting the portal.');
 
-if (!supabaseConfigured) {
-  // eslint-disable-next-line no-console
-  console.warn(
-    '[supabase] VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY missing. ' +
-      'Running with the local mock data layer. Add them to .env.local to enable Supabase.',
-  );
-}
-
-// We export the client unconditionally so consumer code stays type-safe.
-// When the env vars are missing it's still a valid client pointed at a
-// dummy URL — every call will fail, which is fine for the mock-mode path
-// where we never call it.
 export const supabase: SupabaseClient = createClient(
-  url ?? 'http://localhost:54321',
-  anonKey ?? 'public-anon-key',
+  url,
+  anonKey,
   {
     auth: {
       persistSession: true,

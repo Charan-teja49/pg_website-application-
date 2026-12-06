@@ -72,6 +72,11 @@ export async function updateRoomChangeRequestStatus(
   const { error } = await supabase
     .from('room_change_requests')
     .update({ status })
-    .eq('id', id);
+    .eq('id', id).eq('status','Pending').select('id').single();
   if (error) throw pgError(error, 'updateRoomChangeRequestStatus');
+}
+
+export async function withdrawRoomRequest(id: number) {
+  const {error}=await supabase.from('room_change_requests').delete().eq('id',id).eq('status','Pending').select('id').single();
+  if(error) throw pgError(error,'Withdraw room request');
 }

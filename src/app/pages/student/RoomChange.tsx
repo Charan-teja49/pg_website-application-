@@ -6,12 +6,13 @@ import { getStudent, type StudentRow } from '../../data/students';
 import {
   fetchStudentRoomChangeRequests,
   createRoomChangeRequest,
+  withdrawRoomRequest,
   type RoomChangeRequestRow,
   type RoomChangeStatus,
 } from '../../data/roomRequests';
 import {
-  fetchLeafUnits,
-  type UnitRowWithBuilding,
+  fetchPublicLeafUnits,
+  type PublicRoom,
 } from '../../data/units';
 import {
   fetchBedsForBuilding,
@@ -23,7 +24,7 @@ export default function StudentRoomChange() {
   const [, setUser] = useState<AppUser | null>(null);
   const [student, setStudent] = useState<StudentRow | null>(null);
   const [requests, setRequests] = useState<RoomChangeRequestRow[]>([]);
-  const [leafUnits, setLeafUnits] = useState<UnitRowWithBuilding[]>([]);
+  const [leafUnits, setLeafUnits] = useState<PublicRoom[]>([]);
   const [currentUnitId, setCurrentUnitId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,8 +55,8 @@ export default function StudentRoomChange() {
           getStudent(u.recordId),
           fetchStudentRoomChangeRequests(u.recordId),
           u.buildingId !== null
-            ? fetchLeafUnits(u.buildingId)
-            : Promise.resolve([] as UnitRowWithBuilding[]),
+            ? fetchPublicLeafUnits(u.buildingId)
+            : Promise.resolve([] as PublicRoom[]),
           u.buildingId !== null
             ? fetchBedsForBuilding(u.buildingId)
             : Promise.resolve([] as BedRowEnriched[]),
@@ -253,6 +254,12 @@ export default function StudentRoomChange() {
                   </p>
                 )}
               </div>
+              {request.status === 'Pending' && <button className="mb-2 text-sm underline" onClick={async () => {
+                try {
+                  await withdrawRoomRequest(request.id);
+                  setRequests(rows => rows.filter(row => row.id !== request.id));
+                } catch (error) { setError(error instanceof Error ? error.message : 'Withdrawal failed'); }
+              }}>Withdraw request</button>}
               <p className="text-xs sm:text-sm text-gray-500">
                 Requested on{' '}
                 {new Date(request.created_at).toLocaleDateString('en-IN')}

@@ -1,3 +1,7 @@
+# PG management
+
+For customer installations, use the [deployment and handover guide](docs/client-release.md). It supersedes historical setup and demo instructions below.
+
 # PG — Hostel Management
 
 Multi-building hostel & PG management system.

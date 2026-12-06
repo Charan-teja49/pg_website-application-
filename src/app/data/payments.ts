@@ -10,6 +10,9 @@ export type PaymentMethod =
   | 'Other';
 
 export interface PaymentRow {
+  reverses_id?: number | null;
+  receipt_payable?: number | null;
+  receipt_paid?: number | null;
   id: number;
   student_id: number;
   amount: number;
@@ -28,7 +31,7 @@ export interface PaymentRowEnriched extends PaymentRow {
   student_balance: number | null;
 }
 
-export type PaymentInput = Omit<PaymentRow, 'id' | 'created_at'>;
+export type PaymentInput = Omit<PaymentRow, 'id' | 'created_at' | 'received_by'>;
 
 /** Pass `null` or omit argument for PG-wide payment list. Pass numeric ID for building filter. */
 export async function fetchPaymentsForBuilding(
@@ -68,32 +71,22 @@ export async function fetchStudentPayments(
   if (error) throw pgError(error, 'fetchStudentPayments');
   return (data ?? []) as PaymentRow[];
 }
-
-export async function recordPayment(input: PaymentInput): Promise<PaymentRow> {
-  const { data: created, error } = await supabase
-    .from('payments')
-    .insert(input)
-    .select()
-    .single();
-  if (error) throw pgError(error, 'recordPayment');
-
-  const { data: fee } = await supabase
-    .from('fee_structures')
-    .select('id, total_paid, total_payable')
-    .eq('student_id', input.student_id)
-    .maybeSingle();
-
-  if (fee) {
-    const total_paid = Number(fee.total_paid) + Number(input.amount);
-    const balance_amount = Number(fee.total_payable) - total_paid;
-    let payment_status: FeePaymentStatus = 'Pending';
-    if (balance_amount <= 0) payment_status = 'Fully Paid';
-    else if (total_paid > 0) payment_status = 'Partially Paid';
-    await supabase
-      .from('fee_structures')
-      .update({ total_paid, balance_amount, payment_status })
-      .eq('id', fee.id);
-  }
-
-  return created as PaymentRow;
+export async function recordPayment(input: PaymentInput, reference: string, reverses?: number): Promise<PaymentRow> {
+  const {data: {session}} = await supabase.auth.getSession();
+  if (!session) throw new Error('Sign in again before recording rent.');
+  // Keep only a digest and a random reference across a reload after a lost response.
+  const payload = [input.student_id, input.amount, input.payment_mode, input.payment_method,
+    input.payment_date, input.transaction_notes, reverses ?? null];
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(payload)));
+  const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  const key = 'pg.pending-payment.' + session.user.id + '.' + hash;
+  const submission = sessionStorage.getItem(key) ?? reference;
+  sessionStorage.setItem(key, submission);
+  const { data, error } = await supabase.rpc('record_rent', {
+    p_student: input.student_id, p_ref: submission, p_amount: input.amount, p_mode: input.payment_mode,
+    p_method: input.payment_method, p_date: input.payment_date, p_note: input.transaction_notes, p_reverses: reverses ?? null,
+  }).single();
+  if (error) throw pgError(error, 'Rent receipt');
+  sessionStorage.removeItem(key);
+  return data as PaymentRow;
 }

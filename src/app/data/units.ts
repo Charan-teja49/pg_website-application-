@@ -62,18 +62,18 @@ export async function fetchLeafUnits(
 }
 
 /** Public projection with occupancy only; it does not expose bed/student rows. */
-export async function fetchPublicLeafUnits(): Promise<UnitRowWithBuilding[]> {
-  const { data, error } = await supabase
+export type PublicRoom = Pick<UnitRow, 'id' | 'building_id' | 'type' | 'label' | 'capacity' | 'occupied_count' | 'vacancy_status'>;
+export async function fetchPublicLeafUnits(buildingId?: number): Promise<PublicRoom[]> {
+  let query = supabase
     .from('public_room_availability')
     .select(
-      'id, building_id, type, label, capacity, occupied_count, vacancy_status, notes, created_at',
+      'id, building_id, type, label, capacity, occupied_count, vacancy_status',
     )
     .order('id');
+  if (buildingId != null) query = query.eq('building_id', buildingId);
+  const { data, error } = await query;
   if (error) throw pgError(error, 'fetchPublicLeafUnits');
-  return ((data ?? []) as UnitRow[]).map((unit) => ({
-    ...unit,
-    building_short_name: null,
-  }));
+  return (data ?? []) as PublicRoom[];
 }
 
 export async function createUnit(input: {

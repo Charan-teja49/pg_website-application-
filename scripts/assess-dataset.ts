@@ -1,32 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
-import * as fs from 'fs';
-import * as path from 'path';
-
-function loadEnvLocal() {
-  try {
-    const envPath = path.resolve(process.cwd(), '.env.local');
-    if (fs.existsSync(envPath)) {
-      const content = fs.readFileSync(envPath, 'utf8');
-      for (const line of content.split('\n')) {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#')) {
-          const [key, ...vals] = trimmed.split('=');
-          if (key && vals.length > 0) {
-            process.env[key.trim()] = vals.join('=').trim();
-          }
-        }
-      }
-    }
-  } catch (e) {
-    // ignore
-  }
-}
-
-loadEnvLocal();
-
-const url = process.env.VITE_SUPABASE_URL || 'https://egedgyagfqdamzconjek.supabase.co';
-const anonKey = process.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_tZ2MJJd_K2hQahD3tmoGcw_j1beQJTl';
-
+const url = process.env.SUPABASE_URL;
+const anonKey = process.env.SUPABASE_ANON_KEY;
+if (!url || !anonKey || new URL(url).host !== process.env.PG_EXPECTED_HOST) throw Error('Explicit public credentials and expected host are required.');
 const supabase = createClient(url, anonKey);
 
 async function assessDataset() {

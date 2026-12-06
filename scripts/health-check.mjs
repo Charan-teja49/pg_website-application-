@@ -6,7 +6,8 @@
 //   node scripts/health-check.mjs
 
 const SUPABASE_URL =
-  process.env.SUPABASE_URL ?? 'https://nedgpqnytcmfocjwocds.supabase.co';
+  process.env.SUPABASE_URL;
+if (!SUPABASE_URL || new URL(SUPABASE_URL).host !== process.env.PG_EXPECTED_HOST) throw Error('Set SUPABASE_URL and matching PG_EXPECTED_HOST.');
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 
 if (!SERVICE_KEY) {
@@ -79,8 +80,7 @@ async function main() {
       console.log(`  ✓ ${label}`);
     } else {
       fail++;
-      const body = await res.text();
-      failures.push({ table, qs, status: res.status, body: body.slice(0, 300) });
+      failures.push({ table, status: res.status });
       console.log(`  ✗ ${label}`);
     }
   }
@@ -103,6 +103,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error('UNHANDLED:', e);
+  console.error('Operation failed. Review the project configuration and permissions.');
   process.exit(1);
 });

@@ -9,49 +9,49 @@
 -- ============================================================
 -- 1. CREATE PG_CONFIG TABLE (SINGLE-RECORD ENFORCED)
 -- ============================================================
-create table if not exists pg_config (
+create table if not exists public.pg_config (
   id           bigint primary key default 1 check (id = 1),
   name         text not null default 'PG',
-  address      text default 'Main Road, PG Hostel',
-  phone        text default '+91 9876543210',
-  email        text default 'contact@pghostel.com',
+  address      text default null,
+  phone        text default null,
+  email        text default null,
   description  text default 'Single Generic PG Management Property',
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
 
 -- Seed initial single PG property configuration row if empty
-insert into pg_config (id, name, address, phone, email, description)
-values (1, 'PG', 'Main Road, PG Hostel', '+91 9876543210', 'contact@pghostel.com', 'Single Generic PG Management Property')
+insert into public.pg_config (id, name, address, phone, email, description)
+values (1, 'PG', null, null, null, null)
 on conflict (id) do nothing;
 
 -- Keep updated_at fresh on pg_config updates
-drop trigger if exists trg_pg_config_updated on pg_config;
+drop trigger if exists trg_pg_config_updated on public.pg_config;
 create trigger trg_pg_config_updated
-  before update on pg_config
+  before update on public.pg_config
   for each row execute function set_updated_at();
 
 -- ============================================================
 -- 2. ROW-LEVEL SECURITY (RLS) POLICIES FOR PG_CONFIG
 -- ============================================================
-alter table pg_config enable row level security;
+alter table public.pg_config enable row level security;
 
 -- Read access: All authenticated users (students & staff) can read PG configuration
-drop policy if exists "pg_config_read_authenticated" on pg_config;
+drop policy if exists "pg_config_read_authenticated" on public.pg_config;
 create policy "pg_config_read_authenticated"
-  on pg_config for select to authenticated
+  on public.pg_config for select to authenticated
   using (true);
 
 -- Read access: Anonymous users (for public view) can read PG configuration
-drop policy if exists "pg_config_read_anon" on pg_config;
+drop policy if exists "pg_config_read_anon" on public.pg_config;
 create policy "pg_config_read_anon"
-  on pg_config for select to anon
+  on public.pg_config for select to anon
   using (true);
 
 -- Write access: Admin users only
-drop policy if exists "pg_config_write_admin" on pg_config;
+drop policy if exists "pg_config_write_admin" on public.pg_config;
 create policy "pg_config_write_admin"
-  on pg_config for all to authenticated
+  on public.pg_config for all to authenticated
   using (
     exists (
       select 1 from admins

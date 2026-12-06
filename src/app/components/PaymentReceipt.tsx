@@ -47,14 +47,16 @@ export default function PaymentReceipt({ receipt, onClose }: Props) {
           body * { visibility: hidden !important; }
           .pg-receipt, .pg-receipt * { visibility: visible !important; }
           .pg-receipt { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none !important; border: 0 !important; padding: 24px !important; }
+          .pg-receipt-overlay { position: absolute !important; inset: 0 !important; display: block !important; padding: 0 !important; }
+          .pg-receipt-overlay > div { max-height: none !important; }
           .pg-receipt-noprint { display: none !important; }
         }
       `}</style>
 
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 pg-receipt-noprint">
+      <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 pg-receipt-overlay">
         <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col">
           {/* Toolbar */}
-          <div className="px-5 py-3 border-b border-gray-200 flex items-center justify-between bg-gray-50 rounded-t-xl flex-shrink-0">
+          <div className="pg-receipt-noprint px-5 py-3 border-b border-gray-200 flex items-center justify-between bg-gray-50 rounded-t-xl flex-shrink-0">
             <p className="text-sm font-semibold text-gray-700">Payment receipt</p>
             <div className="flex items-center gap-2">
               <button

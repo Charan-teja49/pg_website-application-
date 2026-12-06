@@ -1,23 +1,3 @@
-// Supabase Edge Function — provision a student's Supabase Auth user.
-//
-// Called by the admin app after `createStudent` succeeds. Uses the service
-// role key (kept on the server) to:
-//   1. Verify the caller is an authenticated admin.
-//   2. Look up the student by id, get their mobile.
-//   3. Create / reset an auth user with email `<mobile>@pg.local`, password
-//      = welcome_password (default Pg@Welcome123), user_metadata.
-//      must_change_password = true.
-//   4. Link the auth user id back into students.auth_user_id.
-//
-// Idempotent — if an auth user with the email already exists, it's reset.
-//
-// Deploy:
-//   supabase functions deploy provision-student --no-verify-jwt
-// (we do JWT verification manually inside the handler.)
-//
-// Invoke from the app:
-//   supabase.functions.invoke('provision-student', { body: { student_id: 42 } })
-
 // @ts-expect-error - Deno standard library import resolved at deploy time
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 // @ts-expect-error - esm.sh import resolved at deploy time
@@ -72,10 +52,10 @@ serve(async (req: Request) => {
     const admin = createClient(url, serviceKey);
     const { data: adminRow } = await admin
       .from('admins')
-      .select('id, role')
+      .select('id, role, is_active, assigned_building_id')
       .eq('auth_user_id', userData.user.id)
       .maybeSingle();
-    if (!adminRow) {
+    if (!adminRow?.is_active) {
       return json(
         { error: 'Caller is not an admin' },
         403,
@@ -85,7 +65,7 @@ serve(async (req: Request) => {
     // -- 3. Read body
     const body = await req.json().catch(() => ({}));
     const studentId = Number(body.student_id);
-    const welcomePwd = String(body.welcome_password ?? 'Pg@Welcome123');
+    const welcomePwd = String(body.initial_password ?? '');
     if (!studentId) {
       return json({ error: 'student_id is required' }, 400);
     }
@@ -93,12 +73,16 @@ serve(async (req: Request) => {
     // -- 4. Load the student
     const { data: student, error: sErr } = await admin
       .from('students')
-      .select('id, mobile, name, auth_user_id')
+      .select('id, mobile, name, auth_user_id, building_id')
       .eq('id', studentId)
       .maybeSingle();
     if (sErr) throw sErr;
     if (!student) return json({ error: 'Student not found' }, 404);
 
+    if (adminRow.role !== 'super' && (adminRow.assigned_building_id == null ||
+        adminRow.assigned_building_id !== student.building_id)) {
+      return json({ error: 'Student is outside your section' }, 403);
+    }
     if (student.auth_user_id) {
       return json({
         ok: true,
@@ -108,6 +92,7 @@ serve(async (req: Request) => {
       });
     }
 
+    if (welcomePwd.length < 12 || welcomePwd.length > 128) return json({ error: 'Choose an individual initial password of 12 to 128 characters' }, 400);
     const email = `${student.mobile}@pg.local`;
     const meta = {
       must_change_password: true,
@@ -115,62 +100,33 @@ serve(async (req: Request) => {
       name: student.name,
     };
 
-    // -- 5. Create or reset the auth user
-    let authUserId: string;
+    // -- 5. Create a new auth user
 
-    // Try create first; if email already taken, look it up and reset password.
     const { data: created, error: createErr } =
       await admin.auth.admin.createUser({
         email,
         password: welcomePwd,
         email_confirm: true,
         user_metadata: meta,
+        app_metadata: { pg_provision: { kind: 'student', actor: userData.user.id, student: studentId } },
       });
 
     if (createErr) {
-      const msg = String(createErr.message ?? '').toLowerCase();
-      const alreadyExists =
-        // @ts-expect-error - status is on the error object at runtime
-        createErr.status === 422 || /already|exist|registered/.test(msg);
-      if (!alreadyExists) throw createErr;
-
-      // fall back: find the existing user and reset password + meta
-      const { data: list, error: listErr } =
-        await admin.auth.admin.listUsers({ perPage: 500 });
-      if (listErr) throw listErr;
-      // @ts-expect-error
-      const existing = list?.users?.find((u: any) => u.email === email);
-      if (!existing) {
-        return json(
-          { error: 'Auth user exists for email but could not be found' },
-          500,
-        );
+      if (/already|registered|exist/i.test(createErr.message ?? '')) {
+        return json({ error: 'Cannot provision an existing login' }, 409);
       }
-      const { error: updErr } = await admin.auth.admin.updateUserById(
-        existing.id,
-        { password: welcomePwd, user_metadata: meta },
-      );
-      if (updErr) throw updErr;
-      authUserId = existing.id;
-    } else {
-      authUserId = created.user!.id;
+      throw createErr;
     }
-
-    // -- 6. Link back
-    const { error: linkErr } = await admin
-      .from('students')
-      .update({ auth_user_id: authUserId })
-      .eq('id', studentId);
-    if (linkErr) throw linkErr;
+    const authUserId = created.user!.id;
+    const {data:linked} = await admin.from('students').select('id').eq('id',studentId).eq('auth_user_id',authUserId).maybeSingle();
+    if (!linked) return json({error:'Profile linkage unavailable. Ask the operator to check migrations.'},503);
 
     return json({
       ok: true,
       auth_user_id: authUserId,
       email,
-      welcome_password: welcomePwd,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return json({ error: message }, 500);
+    return json({ error: 'Provisioning failed. Refresh the resident profile before retrying.' }, 500);
   }
 });

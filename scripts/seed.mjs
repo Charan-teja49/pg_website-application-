@@ -27,7 +27,9 @@ if (typeof globalThis.WebSocket === 'undefined') {
   globalThis.WebSocket = WebSocket;
 }
 
-const SUPABASE_URL = process.env.SUPABASE_URL ?? 'https://nedgpqnytcmfocjwocds.supabase.co';
+const SUPABASE_URL = process.env.SUPABASE_URL;
+if (SUPABASE_URL !== 'http://127.0.0.1:54321' || process.env.PG_TEST_DISPOSABLE !== 'yes' ||
+    process.env.PG_EXPECTED_HOST !== '127.0.0.1:54321') throw Error('Demo seeding requires an explicit disposable loopback project.');
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_KEY;
 
 if (!SERVICE_KEY) {
@@ -248,7 +250,7 @@ function isoDaysAgo(days) {
 }
 
 function die(prefix, error) {
-  console.error(`\n[FATAL] ${prefix}:`, error);
+  console.error(`Operation failed: ${prefix}`);
   process.exit(1);
 }
 

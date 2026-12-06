@@ -52,6 +52,7 @@ const NAV_ITEMS: NavItem[] = [
 function AdminLayoutInner({ user }: { user: AppUser }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const [changingPassword, setChangingPassword] = useState(false);
   const [mustChangePwd, setMustChangePwd] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pgConfig, setPgConfig] = useState<PGConfigRow | null>(null);
@@ -171,6 +172,7 @@ function AdminLayoutInner({ user }: { user: AppUser }) {
               </Link>
             );
           })}
+          <button className="block px-4 py-2" onClick={()=>setChangingPassword(true)}>Change password</button>
           <button
             onClick={handleLogout}
             className="flex items-center gap-3 px-4 py-3 rounded-lg text-red-600 hover:bg-red-50 w-full mt-4"
@@ -203,10 +205,11 @@ function AdminLayoutInner({ user }: { user: AppUser }) {
           <Outlet />
         </div>
       </main>
-      {mustChangePwd && (
+      {(mustChangePwd || changingPassword) && (
         <ChangePasswordModal
-          mandatory
-          onDone={() => setMustChangePwd(false)}
+          mandatory={mustChangePwd}
+          onCancel={() => setChangingPassword(false)}
+          onDone={() => {setMustChangePwd(false);setChangingPassword(false);}}
         />
       )}
     </div>

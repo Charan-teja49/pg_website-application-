@@ -1,14 +1,26 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Building, Users, BedDouble } from 'lucide-react';
-import { fetchBuildings, type BuildingRow } from '../data/buildings';
-import { fetchPublicLeafUnits, type UnitRowWithBuilding } from '../data/units';
+import { supabase } from '../lib/supabase';
+type BuildingRow = { id: number; name: string; yearly_fee: number; electricity_fee: number };
+import { fetchPublicLeafUnits, type PublicRoom } from '../data/units';
 
 interface BuildingBlock {
   building: BuildingRow;
-  units: UnitRowWithBuilding[];
+  units: PublicRoom[];
   totalBeds: number;
   occupiedBeds: number;
+}
+
+async function fetchPublicBuildingPrices(): Promise<BuildingRow[]> {
+  const columns = 'id,name,yearly_fee,electricity_fee';
+  let result = await supabase.from('public_building_prices').select(columns).order('id');
+  // Earlier demo installations expose these four columns on buildings directly.
+  if (result.error?.code === 'PGRST205' || result.error?.code === '42P01') {
+    result = await supabase.from('buildings').select(columns).order('id');
+  }
+  if (result.error) throw new Error(result.error.message);
+  return result.data ?? [];
 }
 
 export default function PublicRoomView() {
@@ -22,7 +34,7 @@ export default function PublicRoomView() {
       try {
         setLoading(true);
         const [buildings, units] = await Promise.all([
-          fetchBuildings(),
+          fetchPublicBuildingPrices(),
           fetchPublicLeafUnits(),
         ]);
         if (cancelled) return;
@@ -197,7 +209,7 @@ function Stat({
   );
 }
 
-function UnitTile({ unit }: { unit: UnitRowWithBuilding }) {
+function UnitTile({ unit }: { unit: PublicRoom }) {
   const tone =
     unit.vacancy_status === 'Available'
       ? 'border-emerald-200 bg-emerald-50/50'

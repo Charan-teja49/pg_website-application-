@@ -22,26 +22,24 @@ import {
   fetchStudents,
   createStudent,
   updateStudent,
-  deleteStudent,
-  uploadAadhaarImage,
-  getAadhaarSignedUrl,
+
+  residentDocument,
   type StudentRow,
   type StudentRowWithBuilding,
   type StudentStatus,
 } from '../../data/students';
 import {
-  createFeeStructure,
   getFeeStructure,
   type FeeStructureRow,
 } from '../../data/fees';
 import {
   fetchAvailableBedsForBuilding,
-  assignBedToStudent,
-  unassignBed,
+  placeResident,
   type BedRowEnriched,
 } from '../../data/beds';
 
 interface FormState {
+  initial_password: string;
   name: string;
   mobile: string;
   course: string;
@@ -57,6 +55,7 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
+  initial_password: '',
   name: '',
   mobile: '',
   course: '',
@@ -94,11 +93,11 @@ export default function StudentsEnhanced() {
 
   useEffect(() => {
     let active = true;
-    if (!formData.aadhaar_image_url) {
+    if (!editingStudent || !formData.aadhaar_image_url) {
       setAadhaarPreviewUrl(null);
       return;
     }
-    getAadhaarSignedUrl(formData.aadhaar_image_url)
+    residentDocument(editingStudent.id, 'view')
       .then((url) => {
         if (active) setAadhaarPreviewUrl(url);
       })
@@ -108,7 +107,7 @@ export default function StudentsEnhanced() {
     return () => {
       active = false;
     };
-  }, [formData.aadhaar_image_url]);
+  }, [editingStudent, formData.aadhaar_image_url]);
 
   // When the building/section chosen in the form changes, load that section's free beds.
   useEffect(() => {
@@ -178,6 +177,7 @@ export default function StudentsEnhanced() {
   const openEdit = async (s: StudentRowWithBuilding) => {
     setEditingStudent(s);
     setFormData({
+      initial_password: '',
       name: s.name,
       mobile: s.mobile,
       course: s.course ?? '',
@@ -192,11 +192,6 @@ export default function StudentsEnhanced() {
       bed_id: s.bed_id,
     });
     setAadhaarFile(null);
-    try {
-      setAadhaarPreviewUrl(await getAadhaarSignedUrl(s.aadhaar_image_url));
-    } catch {
-      setAadhaarPreviewUrl(null);
-    }
     setShowForm(true);
   };
 
@@ -210,7 +205,7 @@ export default function StudentsEnhanced() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (formData.aadhaar_number.length !== 12) {
+    if (formData.aadhaar_number && formData.aadhaar_number.length !== 12) {
       toast.error('Aadhaar number must be 12 digits');
       return;
     }
@@ -243,11 +238,6 @@ export default function StudentsEnhanced() {
 
     setSubmitting(true);
     try {
-      let aadhaarImageUrl = formData.aadhaar_image_url;
-      if (aadhaarFile) {
-        aadhaarImageUrl = await uploadAadhaarImage(aadhaarFile);
-      }
-
       const payload = {
         name: formData.name,
         mobile: formData.mobile,
@@ -256,68 +246,41 @@ export default function StudentsEnhanced() {
         parent_mobile: formData.parent_mobile || null,
         branch: formData.branch || null,
         aadhaar_number: formData.aadhaar_number || null,
-        aadhaar_image_url: aadhaarImageUrl || null,
         notes: formData.notes || null,
         status: formData.status,
         building_id: formData.building_id,
-        bed_id: null, // bed assignment handled separately below
       };
 
       let studentId: number;
       const previousBedId = editingStudent?.bed_id ?? null;
 
       if (editingStudent) {
-        await updateStudent(editingStudent.id, payload);
+        const { building_id, status, ...profile } = payload;
+        await updateStudent(editingStudent.id, profile);
         studentId = editingStudent.id;
       } else {
-        const created = await createStudent(payload);
+        const created = await createStudent(payload, formData.status === 'active' ? formData.bed_id : null);
         studentId = created.id;
-        const bldg = buildings.find((b) => b.id === formData.building_id);
-        if (bldg) {
-          await createFeeStructure({
-            student_id: created.id,
-            payment_plan: 'Yearly',
-            yearly_fee: bldg.yearly_fee,
-            electricity_fee: bldg.electricity_fee,
-            non_refundable_fee: bldg.non_refundable_fee,
-          });
-        }
-
-        // Auto-provision the Supabase Auth login via Edge Function.
-        // If the function isn't deployed yet, this fails silently — the
-        // admin can run `node scripts/provision-auth.mjs` as a fallback.
-        try {
-          const { data, error: provErr } = await supabase.functions.invoke(
-            'provision-student',
-            { body: { student_id: created.id } },
-          );
-          if (provErr) throw provErr;
-          if ((data as { ok?: boolean })?.ok) {
-            toast.success(
-              `Login ready for ${created.name}: ${created.mobile} / Pg@Welcome123`,
-              { duration: 7000 },
-            );
-          }
-        } catch (provErr) {
-          const m = provErr instanceof Error ? provErr.message : String(provErr);
-          toast.error(
-            `Student saved, but auto-login provisioning failed: ${m}. Run scripts/provision-auth.mjs to fix.`,
-            { duration: 9000 },
-          );
+        // Further retries now operate on the admitted record, even if document delivery fails.
+        setEditingStudent(created);
+      }
+      if (formData.initial_password && !editingStudent?.auth_user_id) {
+        const { error } = await supabase.functions.invoke('provision-student', {
+          body: { student_id: studentId, initial_password: formData.initial_password },
+        });
+        if (error) {
+          await reload();
+          closeForm();
+          throw new Error('Admission saved. Reopen the resident to check login status and retry onboarding.');
         }
       }
 
-      // Bed re-assignment: only act when the selected bed differs from what
-      // the student previously had.
-      if (formData.bed_id !== previousBedId) {
-        if (previousBedId !== null) {
-          await unassignBed(previousBedId);
-        }
-        if (formData.bed_id !== null) {
-          await assignBedToStudent(formData.bed_id, studentId);
-        }
+      const nextBed = formData.status === 'active' ? formData.bed_id : null;
+      if (editingStudent && (nextBed !== previousBedId || editingStudent.building_id !== formData.building_id || editingStudent.status !== formData.status)) {
+        await placeResident(studentId, nextBed, previousBedId, formData.building_id, formData.status);
       }
-
+      if (aadhaarFile) await residentDocument(studentId, 'upload', aadhaarFile);
+      else if (editingStudent?.aadhaar_image_url && !formData.aadhaar_image_url) await residentDocument(studentId, 'remove');
       closeForm();
       await reload();
     } catch (err) {
@@ -330,12 +293,14 @@ export default function StudentsEnhanced() {
   const handleDelete = async (id: number) => {
     if (
       !confirm(
-        'Delete this student? Their bed will be unassigned and they will be removed.',
+        'Move this resident out? This releases their bed and closes portal access. Receipts and admission history are retained.',
       )
     )
       return;
     try {
-      await deleteStudent(id);
+      const resident = students.find(s => s.id === id);
+      if (!resident) return;
+      await placeResident(id, null, resident.bed_id, resident.building_id, 'inactive');
       await reload();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -621,7 +586,7 @@ export default function StudentsEnhanced() {
                       <button
                         onClick={() => handleDelete(s.id)}
                         className="p-1 text-red-600 hover:bg-red-50 rounded"
-                        title="Delete"
+                        title="Move out"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -734,6 +699,10 @@ function StudentFormModal({
                   required
                 />
               </Field>
+              {!editing?.auth_user_id && <Field label="Initial login password" hint="Optional. Share privately with this resident. Reopen the profile to enable login later.">
+                <input type="password" autoComplete="new-password" minLength={12} maxLength={128}
+                  value={formData.initial_password} onChange={e => handle('initial_password', e.target.value)} className={INPUT_CLS} />
+              </Field>}
               <Field label="Status">
                 <select
                   value={formData.status}
@@ -810,14 +779,15 @@ function StudentFormModal({
             <Section title="Identity" subtitle="Aadhaar (KYC)">
               <FullWidth>
                 <MaskedInput
-                  label="Aadhaar number"
+                  label="Aadhaar number (optional)"
                   value={formData.aadhaar_number}
                   onChange={(value) => handle('aadhaar_number', value)}
-                  required
+                  
                 />
               </FullWidth>
               <FullWidth>
-                <FileUpload
+                {(import.meta.env.VITE_RETAIN_DOCUMENTS === 'yes' || !!formData.aadhaar_image_url) && <FileUpload
+                  accept="image/png,image/jpeg"
                   label="Aadhaar card image (optional)"
                   currentFileUrl={aadhaarPreviewUrl ?? undefined}
                   onFileSelect={(file) => setAadhaarFile(file)}
@@ -825,7 +795,7 @@ function StudentFormModal({
                     setAadhaarFile(null);
                     handle('aadhaar_image_url', '');
                   }}
-                />
+                />}
               </FullWidth>
             </Section>
 
@@ -1051,7 +1021,9 @@ function ViewStudentModal({
 
   useEffect(() => {
     let active = true;
-    getAadhaarSignedUrl(student.aadhaar_image_url)
+    setAadhaarImageUrl(null);
+    if (!student.aadhaar_image_url) return;
+    residentDocument(student.id, 'view')
       .then((url) => {
         if (active) setAadhaarImageUrl(url);
       })
@@ -1061,7 +1033,7 @@ function ViewStudentModal({
     return () => {
       active = false;
     };
-  }, [student.aadhaar_image_url]);
+  }, [student.id, student.aadhaar_image_url]);
 
   const openAllotment = async () => {
     if (!building) {
